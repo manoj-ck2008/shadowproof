@@ -1,0 +1,63 @@
+"""Language compliance test verifying absence of banned accusatory terminology."""
+
+import ast
+from pathlib import Path
+import re
+import pytest
+
+ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+
+BANNED_WORDS = {
+    "fake",
+    "forged",
+    "forgery",
+    "fraud",
+    "fraudulent",
+    "tampered",
+    "doctored",
+    "fabricated",
+    "guilty",
+    "unspoofable",
+    "proves",
+    "verdict",
+}
+
+
+def get_string_literals_from_file(file_path: Path) -> list[tuple[int, str]]:
+    """Extract string literals from Python AST."""
+    with open(file_path, "r", encoding="utf-8") as f:
+        source = f.read()
+
+    tree = ast.parse(source, filename=str(file_path))
+    literals = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            literals.append((node.lineno, node.value))
+    return literals
+
+
+def test_no_banned_words_in_checks_and_reports():
+    """Verify checks and report code contain no banned words in user-facing string literals."""
+    scan_dirs = [
+        ROOT_DIR / "backend" / "app" / "checks",
+        ROOT_DIR / "backend" / "app" / "report",
+    ]
+
+    violations = []
+
+    for d in scan_dirs:
+        if not d.exists():
+            continue
+        for py_file in d.glob("*.py"):
+            literals = get_string_literals_from_file(py_file)
+            for line_no, text in literals:
+                # Tokenize text
+                words = set(re.findall(r"\b[a-zA-Z]+\b", text.lower()))
+                intersect = words.intersection(BANNED_WORDS)
+                if intersect:
+                    violations.append(
+                        f"{py_file.name}:{line_no} contains banned word(s): {', '.join(intersect)} in '{text}'"
+                    )
+
+    if violations:
+        pytest.fail("Banned language violations found:\n" + "\n".join(violations))

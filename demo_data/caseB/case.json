@@ -1,0 +1,15 @@
+{
+  "id": "caseB",
+  "name": "Audit Sample 2026-09/B (Clean Routine Audit)",
+  "recycler": "EcoVanguard Technologies Ltd",
+  "plant_lat": 13.0287,
+  "plant_lon": 77.5199,
+  "capacity_t_per_month": 400.0,
+  "claimed_monthly_t": 300.0,
+  "claimed_bundle_t": 17.5,
+  "period": "2026-09",
+  "synthetic": true,
+  "origin": "demo",
+  "demo_key": "caseB",
+  "created_at": "2026-10-07T09:00:00+05:30"
+}

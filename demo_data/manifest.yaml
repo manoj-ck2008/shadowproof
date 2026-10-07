@@ -1,0 +1,11 @@
+cases:
+- key: caseA
+  name: Audit Sample 2026-09/A
+  blurb: Recycling claim with multi-faceted evidence records for September 2026.
+- key: caseB
+  name: Audit Sample 2026-09/B
+  blurb: Standard compliant recycling bundle submitted for audit review.
+fixtures:
+- key: caseC
+  name: Test Fixture Suite
+  blurb: Developer suite containing warning conditions and perimeter edge cases.

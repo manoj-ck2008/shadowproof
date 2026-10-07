@@ -1,0 +1,15 @@
+{
+  "id": "caseC",
+  "name": "Dev Fixtures (Boundary & Warning Conditions)",
+  "recycler": "Test Fixture Recycling Systems",
+  "plant_lat": 13.0287,
+  "plant_lon": 77.5199,
+  "capacity_t_per_month": 400.0,
+  "claimed_monthly_t": 250.0,
+  "claimed_bundle_t": 6.0,
+  "period": "2026-09",
+  "synthetic": true,
+  "origin": "demo",
+  "demo_key": "caseC",
+  "created_at": "2026-10-07T09:00:00+05:30"
+}

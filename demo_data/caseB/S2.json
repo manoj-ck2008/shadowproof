@@ -1,0 +1,12 @@
+{
+  "slip_no": "SLIP-B-202",
+  "date": "2026-09-10",
+  "time": "13:45",
+  "vehicle_no": "KA-03-BB-3344",
+  "gross_kg": 12800.0,
+  "tare_kg": 4600.0,
+  "net_kg": 8200.0,
+  "material": "Demanufactured Plastics & Metals",
+  "legible": true,
+  "confidence": 0.99
+}

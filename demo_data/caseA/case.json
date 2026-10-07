@@ -1,0 +1,15 @@
+{
+  "id": "caseA",
+  "name": "Audit Sample 2026-09/A (Bengaluru Facility)",
+  "recycler": "Apex Green Recyclers Ltd",
+  "plant_lat": 13.0287,
+  "plant_lon": 77.5199,
+  "capacity_t_per_month": 500.0,
+  "claimed_monthly_t": 450.0,
+  "claimed_bundle_t": 15.1,
+  "period": "2026-09",
+  "synthetic": true,
+  "origin": "demo",
+  "demo_key": "caseA",
+  "created_at": "2026-10-07T09:00:00+05:30"
+}

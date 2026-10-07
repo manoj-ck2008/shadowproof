@@ -1,0 +1,12 @@
+{
+  "slip_no": "SLIP-C-301",
+  "date": "2026-08-25",
+  "time": "10:00",
+  "vehicle_no": "KA-05-CC-5566",
+  "gross_kg": 10000.0,
+  "tare_kg": 4000.0,
+  "net_kg": 6000.0,
+  "material": "Assorted E-Waste",
+  "legible": true,
+  "confidence": 0.95
+}

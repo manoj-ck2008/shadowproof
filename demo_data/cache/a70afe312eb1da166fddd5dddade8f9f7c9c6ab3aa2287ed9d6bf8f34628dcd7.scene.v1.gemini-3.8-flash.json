@@ -1,0 +1,17 @@
+{
+  "sha256": "a70afe312eb1da166fddd5dddade8f9f7c9c6ab3aa2287ed9d6bf8f34628dcd7",
+  "task": "scene",
+  "prompt_version": "v1",
+  "model": "gemini-3.8-flash",
+  "data": {
+    "time_of_day": "twilight",
+    "sky_visible": true,
+    "hard_shadows_visible": false,
+    "artificial_lighting": false,
+    "vehicles_visible": 0,
+    "truck_state": "unclear",
+    "confidence": 0.85,
+    "notes": "Cropped near-duplicate twilight frame."
+  },
+  "created_at": "2026-10-07T05:01:01.026634+00:00"
+}

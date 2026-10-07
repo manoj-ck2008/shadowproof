@@ -1,0 +1,12 @@
+{
+  "slip_no": "SLIP-A-101",
+  "date": "2026-09-12",
+  "time": "11:30",
+  "vehicle_no": "KA-01-EA-4912",
+  "gross_kg": 12000.0,
+  "tare_kg": 4000.0,
+  "net_kg": 8000.0,
+  "material": "E-Waste (Printed Circuit Boards)",
+  "legible": true,
+  "confidence": 0.99
+}

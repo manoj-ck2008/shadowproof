@@ -1,0 +1,12 @@
+{
+  "slip_no": "SLIP-A-102",
+  "date": "2026-09-12",
+  "time": "14:30",
+  "vehicle_no": "KA-04-MB-8172",
+  "gross_kg": 11200.0,
+  "tare_kg": 4980.0,
+  "net_kg": 7100.0,
+  "material": "Shredded E-Waste Fractions",
+  "legible": true,
+  "confidence": 0.98
+}
