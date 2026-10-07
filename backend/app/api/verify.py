@@ -41,3 +41,19 @@ async def verify_report(
 
     html_content = render_verify_html(report_hash, stored_report, status)
     return HTMLResponse(content=html_content, status_code=200)
+
+
+@router.get("/api/qr/{report_hash}")
+async def get_report_qr(report_hash: str):
+    """Generate offline QR code image resolving to the public verify route."""
+    import io
+    import os
+    import qrcode
+
+    base_url = os.environ.get("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/")
+    verify_url = f"{base_url}/verify/{report_hash}"
+
+    qr_img = qrcode.make(verify_url)
+    buf = io.BytesIO()
+    qr_img.save(buf, format="PNG")
+    return Response(content=buf.getvalue(), media_type="image/png")
