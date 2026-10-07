@@ -30,6 +30,7 @@ async def verify_report(
         return JSONResponse(
             content={
                 "ok": is_match,
+                "match": is_match,
                 "status": status,
                 "report_hash": report_hash,
                 "case_id": stored_report.get("case", {}).get("id"),

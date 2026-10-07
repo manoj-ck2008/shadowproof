@@ -21,6 +21,7 @@ from app.ai.client import GeminiObserver
 from app.ai.cache import compute_file_sha256
 from app.checks.duplicate import compute_image_phashes
 from app.checks.metadata import extract_exif
+from app.report.pdf import generate_pdf_report
 
 router = APIRouter()
 store = CaseStore()
@@ -180,6 +181,22 @@ async def get_case_report(case_id: str):
     if not rep:
         raise HTTPException(status_code=404, detail="Report not generated yet for this case")
     return rep
+
+
+@router.get("/cases/{case_id}/report.pdf")
+async def get_case_report_pdf(case_id: str):
+    """Generate and return PDF report for a claim case."""
+    rep = store.get_report(case_id)
+    if not rep:
+        raise HTTPException(status_code=404, detail="Report not generated yet for this case")
+    pdf_bytes = generate_pdf_report(rep, store)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="SHADOWPROOF-{case_id}.pdf"'
+        },
+    )
 
 
 @router.get("/cases/{case_id}/thumb/{evidence_id}")

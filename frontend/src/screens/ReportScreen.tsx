@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAppStore } from '../store';
-import { Printer, ArrowLeft } from 'lucide-react';
+import { Printer, ArrowLeft, Download } from 'lucide-react';
 import { getThumbnailUrl } from '../api';
 
 export const ReportScreen: React.FC = () => {
@@ -42,13 +42,23 @@ export const ReportScreen: React.FC = () => {
           <ArrowLeft size={16} /> Back to Results
         </button>
 
-        <button
-          className="btn-primary"
-          onClick={() => window.print()}
-          style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-        >
-          <Printer size={16} /> Print / Save PDF
-        </button>
+        <div style={{ display: 'flex', gap: '12px' }}>
+          <a
+            href={`/api/cases/${claimCase.id}/report.pdf`}
+            download={`SHADOWPROOF-${claimCase.id}.pdf`}
+            className="btn-secondary"
+            style={{ display: 'flex', alignItems: 'center', gap: '8px', textDecoration: 'none' }}
+          >
+            <Download size={16} /> Download PDF
+          </a>
+          <button
+            className="btn-primary"
+            onClick={() => window.print()}
+            style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+          >
+            <Printer size={16} /> Print Document
+          </button>
+        </div>
       </div>
 
       {/* Formal Printable Document Card */}

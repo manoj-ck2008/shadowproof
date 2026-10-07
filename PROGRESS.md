@@ -27,7 +27,32 @@ Project tracking log for SHADOWPROOF.
   - Production bundle compiled with zero type errors (`dist/index.html`, `dist/assets/`).
   - Language compliance test updated and passing for all frontend TypeScript and TSX files.
 - Missing / In Progress:
-  - Starting Phase 5: ReportLab PDF generator (`backend/app/report/pdf.py`), `/api/cases/{case_id}/report.pdf`, offline hermetic tests (`test_offline.py`), and full acceptance check.
+  - Phase 5 completed. All acceptance criteria and verification gates met.
 - Open issues:
   - None.
+
+## 2026-10-07: Phase 5 Completed
+- What works:
+  - ReportLab Platypus PDF export in `backend/app/report/pdf.py`:
+    - Clean cover banner, case overview table, executive audit status card.
+    - 4 Core Forensic Questions summary table.
+    - Detailed findings with step-by-step derivations and computation badges ([Computed], [AI reading, cached], etc.).
+    - Mandatory verbatim disclaimers for sun_scene ("This does not prove manipulation. It shows that the supplied timestamp and the observed lighting cannot both be right.").
+    - Evidence table with embedded thumbnail previews and SHA-256 hashes.
+    - Offline QR code image linking to `/verify/{report_hash}` with canonical SHA-256 integrity display.
+    - Latin-1 and ASCII safe typography (handling all mathematical symbols, angles, and hyphens without encoding errors).
+  - API endpoint `GET /api/cases/{case_id}/report.pdf` streaming PDF attachment.
+  - Browser report view in frontend wired with direct "Download PDF" action alongside browser printing.
+  - Hermetic offline tests in `backend/tests/test_offline.py`:
+    - `OFFLINE_MODE=true` enforced with external network connections strictly blocked.
+    - Case A finishes in <= 2.0s, yielding exactly 4 material inconsistencies (`sun_scene`, `duplicate`, `slip_math`, `geo`), band HIGH.
+    - Case B finishes in <= 2.0s, yielding 0 fails, 0 warns, band LOW ("No material inconsistency detected").
+    - Cryptographic report verification returning MATCH on authentic report and MISMATCH on tampered records.
+  - PDF verification tests in `backend/tests/test_pdf_verify.py` asserting PDF structure, text presence, and endpoint behavior.
+  - 36 backend tests passing at 100%. Language compliance tests passing with zero banned words.
+- Missing / In Progress:
+  - None. Project implementation complete through Phase 5.
+- Open issues:
+  - Checkpoint reached: stopping and reporting as required by AGENTS.md rule 6.
+
 
