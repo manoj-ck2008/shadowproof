@@ -1,0 +1,244 @@
+"""Geospatial check: Plant distance radius and route travel feasibility."""
+
+import math
+from app.core.models import CheckResult, Evidence, ExifInfo, Step
+from app.core.config import GeoThresholds
+from app.checks.common import step_input, step_calc, step_rule, step_result
+
+EARTH_RADIUS_KM = 6371.0088
+
+
+def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Compute Great Circle distance between two points on Earth in kilometers."""
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    delta_phi = math.radians(lat2 - lat1)
+    delta_lambda = math.radians(lon2 - lon1)
+
+    a = (
+        math.sin(delta_phi / 2.0) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(delta_lambda / 2.0) ** 2
+    )
+    c = 2.0 * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
+    return EARTH_RADIUS_KM * c
+
+
+def compute_bearing_deg(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Compute forward azimuth bearing in degrees (0..360)."""
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    delta_lambda = math.radians(lon2 - lon1)
+
+    y = math.sin(delta_lambda) * math.cos(phi2)
+    x = math.cos(phi1) * math.sin(phi2) - math.sin(phi1) * math.cos(phi2) * math.cos(delta_lambda)
+    bearing = math.degrees(math.atan2(y, x))
+    return round((bearing + 360.0) % 360.0, 1)
+
+
+def check_geo(
+    evidence_list: list[Evidence],
+    plant_lat: float,
+    plant_lon: float,
+    thresholds: GeoThresholds | None = None,
+    screening_note: str | None = None,
+) -> list[CheckResult]:
+    """Check plant distance per photo and travel speed feasibility across consecutive photos."""
+    t = thresholds or GeoThresholds()
+    results: list[CheckResult] = []
+
+    photos = [e for e in evidence_list if e.kind == "photo"]
+    points_data: list[dict] = []
+
+    # 1. Item-level: Distance from plant per photo
+    for p in photos:
+        exif = p.exif or ExifInfo()
+        if exif.lat is None or exif.lon is None:
+            results.append(
+                CheckResult(
+                    id="geo",
+                    question="places_times",
+                    scope="item",
+                    evidence_ids=[p.id],
+                    status="info",
+                    title=f"Geotag missing for {p.id}",
+                    summary=f"Photo {p.id} has no GPS coordinates; plant distance not assessed.",
+                    derivation=[
+                        step_input(f"Photo {p.id} lacks GPS tags in EXIF."),
+                        step_result("Plant proximity cannot be evaluated without coordinates."),
+                    ],
+                    data={"distance_m": None},
+                    source="deterministic",
+                    threshold_note=screening_note,
+                )
+            )
+            continue
+
+        dist_km = haversine_km(plant_lat, plant_lon, exif.lat, exif.lon)
+        dist_m = dist_km * 1000.0
+        bearing = compute_bearing_deg(plant_lat, plant_lon, exif.lat, exif.lon)
+        points_data.append(
+            {"evidence_id": p.id, "distance_m": round(dist_m, 1), "bearing_deg": bearing}
+        )
+
+        derivation = [
+            step_input(f"Photo {p.id} geotag: {exif.lat:.4f}, {exif.lon:.4f}."),
+            step_input(f"Registered plant location: {plant_lat:.4f}, {plant_lon:.4f}."),
+            step_calc(f"Computed Haversine distance to plant: {round(dist_m)} meters ({bearing}°)."),
+            step_rule(
+                f"Proximity thresholds: <= {int(t.plant_pass_m)}m pass; "
+                f"<= {int(t.plant_warn_m)}m warn; > {int(t.plant_warn_m)}m fail."
+            ),
+        ]
+
+        if dist_m <= t.plant_pass_m:
+            status = "pass"
+            title = f"Location matches plant for {p.id}"
+            summary = f"Photo {p.id} is {round(dist_m)}m from the recycler plant (within {int(t.plant_pass_m)}m boundary)."
+            derivation.append(step_result("Location is within registered plant perimeter."))
+        elif dist_m <= t.plant_warn_m:
+            status = "warn"
+            title = f"Location near plant boundary for {p.id}"
+            summary = f"Photo {p.id} is {round(dist_m)}m from the plant (outside {int(t.plant_pass_m)}m but within {int(t.plant_warn_m)}m)."
+            derivation.append(step_result("Location slightly outside expected plant boundary."))
+        else:
+            status = "fail"
+            dist_km_str = f"{dist_km:.1f} km" if dist_km >= 1.0 else f"{round(dist_m)} m"
+            title = f"Location mismatch for {p.id}"
+            summary = f"Photo {p.id} was taken {dist_km_str} from the plant (exceeds {int(t.plant_warn_m)}m threshold)."
+            derivation.append(step_result(f"Capture location is {dist_km_str} away from the registered plant."))
+
+        results.append(
+            CheckResult(
+                id="geo",
+                question="places_times",
+                scope="item",
+                evidence_ids=[p.id],
+                status=status,
+                title=title,
+                summary=summary,
+                derivation=derivation,
+                data={"distance_m": round(dist_m, 1), "bearing_deg": bearing},
+                source="deterministic",
+                threshold_note=screening_note,
+            )
+        )
+
+    # 2. Case-level: Travel feasibility
+    geotagged_timed = [
+        p for p in photos
+        if p.exif and p.exif.lat is not None and p.exif.lon is not None and p.exif.taken_local is not None
+    ]
+    geotagged_timed.sort(key=lambda x: x.exif.taken_local)
+
+    legs_data: list[dict] = []
+    worst_leg_status = "pass"
+    case_derivation: list[Step] = []
+
+    if len(geotagged_timed) < 2:
+        results.append(
+            CheckResult(
+                id="geo",
+                question="places_times",
+                scope="case",
+                evidence_ids=[p.id for p in geotagged_timed],
+                status="info" if len(geotagged_timed) < 1 else "pass",
+                title="Route velocity check",
+                summary="Insufficient geotagged photos to calculate transit velocity between locations.",
+                derivation=[
+                    step_input(f"Identified {len(geotagged_timed)} geotagged photo(s) with timestamps."),
+                    step_result("Minimum of two timestamped geotags needed for transit speed calculation."),
+                ],
+                data={"points": points_data, "legs": []},
+                source="deterministic",
+                threshold_note=screening_note,
+            )
+        )
+        return results
+
+    case_derivation.append(
+        step_input(f"Analyzing transit trajectory across {len(geotagged_timed)} timestamped locations.")
+    )
+
+    for i in range(len(geotagged_timed) - 1):
+        p1 = geotagged_timed[i]
+        p2 = geotagged_timed[i + 1]
+
+        dt_sec = (p2.exif.taken_local - p1.exif.taken_local).total_seconds()
+        dist_km = haversine_km(p1.exif.lat, p1.exif.lon, p2.exif.lat, p2.exif.lon)
+
+        # If distance < plant_pass_m, considered co-located (speed 0)
+        if dist_km * 1000.0 < t.plant_pass_m:
+            speed_kmh = 0.0
+            leg_status = "pass"
+        else:
+            effective_seconds = max(dt_sec, float(t.min_leg_seconds))
+            hours = effective_seconds / 3600.0
+            speed_kmh = dist_km / hours if hours > 0 else 0.0
+
+            if speed_kmh > t.speed_fail_kmh:
+                leg_status = "fail"
+            elif speed_kmh > t.speed_warn_kmh:
+                leg_status = "warn"
+            else:
+                leg_status = "pass"
+
+        leg_entry = {
+            "from": p1.id,
+            "to": p2.id,
+            "km": round(dist_km, 2),
+            "minutes": round(dt_sec / 60.0, 1),
+            "kmh": round(speed_kmh, 1),
+            "status": leg_status,
+        }
+        legs_data.append(leg_entry)
+
+        case_derivation.append(
+            step_calc(
+                f"Leg {p1.id} -> {p2.id}: {round(dist_km, 1)} km in {round(dt_sec / 60.0, 1)} min -> {round(speed_kmh, 1)} km/h."
+            )
+        )
+
+        if leg_status == "fail" and worst_leg_status != "fail":
+            worst_leg_status = "fail"
+        elif leg_status == "warn" and worst_leg_status == "pass":
+            worst_leg_status = "warn"
+
+    case_derivation.append(
+        step_rule(
+            f"Road travel velocity thresholds: <= {int(t.speed_warn_kmh)} km/h pass; "
+            f"<= {int(t.speed_fail_kmh)} km/h warn; > {int(t.speed_fail_kmh)} km/h fail (implausible by road)."
+        )
+    )
+
+    if worst_leg_status == "fail":
+        failing_legs = [l for l in legs_data if l["status"] == "fail"]
+        f_desc = f"{failing_legs[0]['from']} to {failing_legs[0]['to']} ({failing_legs[0]['kmh']} km/h)"
+        case_title = "Implausible travel speed between photo locations"
+        case_summary = f"Transit velocity of {f_desc} exceeds physical road limits (> {int(t.speed_fail_kmh)} km/h)."
+        case_derivation.append(step_result("Implausible travel speed detected between consecutive captures."))
+    elif worst_leg_status == "warn":
+        case_title = "Elevated transit speed between locations"
+        case_summary = f"Transit velocity between photo locations exceeds standard road speeds (> {int(t.speed_warn_kmh)} km/h)."
+        case_derivation.append(step_result("Elevated transit speed observed; review road conditions."))
+    else:
+        case_title = "Transit timeline and locations consistent"
+        case_summary = "All consecutive photo locations and timestamps are consistent with feasible transit velocities."
+        case_derivation.append(step_result("Route velocity between consecutive locations is physically plausible."))
+
+    results.append(
+        CheckResult(
+            id="geo",
+            question="places_times",
+            scope="case",
+            evidence_ids=[p.id for p in geotagged_timed],
+            status=worst_leg_status,
+            title=case_title,
+            summary=case_summary,
+            derivation=case_derivation,
+            data={"points": points_data, "legs": legs_data},
+            source="deterministic",
+            threshold_note=screening_note,
+        )
+    )
+
+    return results
