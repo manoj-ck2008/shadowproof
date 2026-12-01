@@ -1,0 +1,356 @@
+"""Forensic analysis execution pipeline with concurrent check dispatch and SSE streaming."""
+
+import asyncio
+from datetime import datetime, timezone
+import os
+import time
+from typing import Any, Awaitable, Callable
+
+from shadowproof.core.models import (
+    CANON_ORDER,
+    QUESTION_OF,
+    Case,
+    CaseReport,
+    CheckResult,
+    Evidence,
+    Step,
+)
+from shadowproof.core.config import AppThresholds, load_thresholds
+from shadowproof.core.profiles import ForensicProfile, load_profile
+from shadowproof.core.registry import CheckContext, FunctionCheckPlugin, PluginRegistry
+from shadowproof.core.bands import compute_bands
+from shadowproof.observers.protocol import Observer
+from shadowproof.checks.metadata import check_metadata
+from shadowproof.checks.editing import check_editing
+from shadowproof.checks.sun_scene import check_sun_scene
+from shadowproof.checks.duplicate import check_duplicates
+from shadowproof.checks.geo import check_geo
+from shadowproof.checks.slips import check_slip_math
+from shadowproof.checks.tonnage_match import check_tonnage_match
+from shadowproof.checks.capacity import check_capacity
+from shadowproof.report.verify import compute_report_hash
+
+
+def build_default_registry() -> PluginRegistry:
+    """Construct registry populated with built-in checks and discovered entry points."""
+    reg = PluginRegistry()
+
+    def _run_metadata(ctx: CheckContext) -> list[CheckResult]:
+        res: list[CheckResult] = []
+        for ev in ctx.evidence_list:
+            if ev.kind == "photo":
+                res.extend(check_metadata(ev))
+        return res
+
+    def _run_editing(ctx: CheckContext) -> list[CheckResult]:
+        res: list[CheckResult] = []
+        for ev in ctx.evidence_list:
+            if ev.kind == "photo":
+                res.extend(
+                    check_editing(ev, thresholds=ctx.profile.editing, screening_note=ctx.profile.screening_note)
+                )
+        return res
+
+    def _run_sun_scene(ctx: CheckContext) -> list[CheckResult]:
+        res: list[CheckResult] = []
+        for ev in ctx.evidence_list:
+            if ev.kind == "photo":
+                scene_read = ctx.scene_reads.get(ev.id)
+                if not scene_read:
+                    continue
+                res.extend(
+                    check_sun_scene(
+                        evidence=ev,
+                        scene_obs=scene_read.analysis,
+                        scene_source=scene_read.source,
+                        plant_lat=ctx.case.plant_lat,
+                        plant_lon=ctx.case.plant_lon,
+                        thresholds=ctx.profile.sun,
+                        screening_note=ctx.profile.screening_note,
+                        model_name=scene_read.model,
+                    )
+                )
+        return res
+
+    def _run_duplicate(ctx: CheckContext) -> list[CheckResult]:
+        return check_duplicates(
+            case_id=ctx.case.id,
+            evidence_list=ctx.evidence_list,
+            pool_entries=ctx.pool_entries,
+            thresholds=ctx.profile.duplicate,
+            screening_note=ctx.profile.screening_note,
+        )
+
+    def _run_geo(ctx: CheckContext) -> list[CheckResult]:
+        return check_geo(
+            evidence_list=ctx.evidence_list,
+            plant_lat=ctx.case.plant_lat,
+            plant_lon=ctx.case.plant_lon,
+            thresholds=ctx.profile.geo,
+            screening_note=ctx.profile.screening_note,
+        )
+
+    def _run_slip_math(ctx: CheckContext) -> list[CheckResult]:
+        res: list[CheckResult] = []
+        for ev in ctx.evidence_list:
+            if ev.kind == "slip":
+                res.extend(
+                    check_slip_math(
+                        evidence=ev,
+                        case_period=ctx.case.period,
+                        thresholds=ctx.profile.slip,
+                        screening_note=ctx.profile.screening_note,
+                    )
+                )
+        return res
+
+    def _run_tonnage_match(ctx: CheckContext) -> list[CheckResult]:
+        return check_tonnage_match(
+            evidence_list=ctx.evidence_list,
+            claimed_bundle_t=ctx.case.claimed_bundle_t,
+            thresholds=ctx.profile.tonnage,
+            screening_note=ctx.profile.screening_note,
+        )
+
+    def _run_capacity(ctx: CheckContext) -> list[CheckResult]:
+        return check_capacity(
+            claimed_monthly_t=ctx.case.claimed_monthly_t,
+            capacity_t_per_month=ctx.case.capacity_t_per_month,
+            thresholds=ctx.profile.capacity,
+            screening_note=ctx.profile.screening_note,
+        )
+
+    reg.register(FunctionCheckPlugin("metadata", "light", "item", _run_metadata))
+    reg.register(FunctionCheckPlugin("editing", "light", "item", _run_editing))
+    reg.register(FunctionCheckPlugin("sun_scene", "light", "item", _run_sun_scene))
+    reg.register(FunctionCheckPlugin("duplicate", "images", "case", _run_duplicate))
+    reg.register(FunctionCheckPlugin("geo", "places_times", "case", _run_geo))
+    reg.register(FunctionCheckPlugin("slip_math", "numbers", "item", _run_slip_math))
+    reg.register(FunctionCheckPlugin("tonnage_match", "numbers", "case", _run_tonnage_match))
+    reg.register(FunctionCheckPlugin("capacity", "numbers", "case", _run_capacity))
+    reg.discover_entry_points()
+    return reg
+
+
+async def run_safe_check(check_id: str, coro_or_func: Any) -> list[CheckResult]:
+    """Execute check with error boundary catching exceptions into an info result."""
+    try:
+        if asyncio.iscoroutine(coro_or_func):
+            return await coro_or_func
+        return await asyncio.to_thread(coro_or_func)
+    except Exception as e:
+        return [
+            CheckResult(
+                id=check_id,
+                question=QUESTION_OF.get(check_id, "numbers"),
+                scope="case",
+                evidence_ids=[],
+                status="info",
+                title=f"{check_id} check encountered an unexpected error",
+                summary=f"could not run: {e}",
+                derivation=[
+                    Step(text=f"Execution error encountered: {e}", kind="calc", tag="[Computed]"),
+                    Step(text="Check execution skipped due to internal error.", kind="result", tag="[Result]"),
+                ],
+                data={"error": str(e)},
+                source="deterministic",
+            )
+        ]
+
+
+async def hydrate_observations(
+    case_id: str,
+    evidence_list: list[Evidence],
+    store: Any,
+    observer: Observer,
+) -> dict[str, Any]:
+    """Stage 1: Single-pass deduplicated observation hydration for photos and slips."""
+    scene_reads: dict[str, Any] = {}
+    seen_ids: set[str] = set()
+
+    async def _read_photo(ev: Evidence) -> None:
+        f_path = store.get_file_path(case_id, ev.id)
+        if f_path:
+            scene_reads[ev.id] = await observer.read_scene(ev, f_path)
+
+    async def _read_slip(ev: Evidence) -> None:
+        if not ev.slip or not ev.slip.legible:
+            f_path = store.get_file_path(case_id, ev.id)
+            if f_path:
+                slip_read = await observer.read_slip(ev, f_path)
+                ev.slip = slip_read.fields
+                ev.slip_source = slip_read.source
+
+    tasks = []
+    for ev in evidence_list:
+        if ev.id in seen_ids:
+            continue
+        seen_ids.add(ev.id)
+        if ev.kind == "photo":
+            tasks.append(_read_photo(ev))
+        elif ev.kind == "slip":
+            tasks.append(_read_slip(ev))
+
+    if tasks:
+        await asyncio.gather(*tasks)
+    return scene_reads
+
+
+async def analyze_case(
+    case_id: str,
+    store: Any,
+    observer: Observer,
+    emit: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None,
+    thresholds: AppThresholds | None = None,
+    profile: ForensicProfile | None = None,
+    registry: PluginRegistry | None = None,
+) -> CaseReport:
+    """Run full forensic pre-audit pipeline on a claim."""
+    start_time = time.perf_counter()
+
+    case: Case | None = store.get_case(case_id)
+    if case is None:
+        raise ValueError(f"Case {case_id} not found in store")
+
+    resolved_profile: ForensicProfile
+    if profile is not None:
+        resolved_profile = profile
+    elif isinstance(thresholds, ForensicProfile):
+        resolved_profile = thresholds
+    else:
+        base = load_profile(case.profile_id)
+        if thresholds is not None:
+            merged = base.model_dump()
+            merged.update(thresholds.model_dump())
+            resolved_profile = ForensicProfile.model_validate(merged)
+        else:
+            # Respect legacy thresholds.yaml overrides if present
+            legacy_cfg = load_thresholds()
+            merged = base.model_dump()
+            merged.update(legacy_cfg.model_dump())
+            resolved_profile = ForensicProfile.model_validate(merged)
+
+    reg = registry or build_default_registry()
+
+    # Determine ordered check IDs: CANON_ORDER filtered by enabled + registered, then any custom plugins
+    registered_ids = reg.all_ids()
+    enabled_set = set(resolved_profile.enabled_checks)
+    ordered_ids = [cid for cid in CANON_ORDER if cid in enabled_set and cid in registered_ids]
+    for cid in registered_ids:
+        if cid not in ordered_ids and (cid in enabled_set or registry is not None):
+            ordered_ids.append(cid)
+
+    evidence_list: list[Evidence] = store.get_evidence_list(case_id)
+    pool_entries = store.get_pool()
+
+    async def _emit(event: str, data: dict[str, Any]) -> None:
+        if emit:
+            await emit(event, data)
+
+    await _emit(
+        "start",
+        {"case_id": case_id, "total": len(ordered_ids), "profile": resolved_profile.profile_id},
+    )
+
+    scene_reads = await hydrate_observations(case_id, evidence_list, store, observer)
+    offline_mode = os.environ.get("OFFLINE_MODE", "false").lower() in ("1", "true", "yes")
+
+    ctx = CheckContext(
+        case=case,
+        evidence_list=evidence_list,
+        profile=resolved_profile,
+        store=store,
+        scene_reads=scene_reads,
+        pool_entries=pool_entries,
+        offline_mode=offline_mode,
+    )
+
+    task_map = {
+        cid: asyncio.create_task(run_safe_check(cid, reg.execute(cid, ctx)))
+        for cid in ordered_ids
+    }
+
+    all_results: list[CheckResult] = []
+    for check_id in ordered_ids:
+        check_res_list = await task_map[check_id]
+        all_results.extend(check_res_list)
+        await _emit(
+            "check",
+            {
+                "id": check_id,
+                "results": [r.model_dump(mode="json") for r in check_res_list],
+            },
+        )
+
+    mat_count, mat_checks, warn_count, band, band_label = compute_bands(
+        all_results, resolved_profile.band, resolved_profile.labels
+    )
+    await _emit(
+        "summary",
+        {
+            "material_inconsistencies": mat_count,
+            "material_checks": mat_checks,
+            "warnings": warn_count,
+            "band": band,
+            "band_label": band_label,
+        },
+    )
+
+    sources = [r.source for r in all_results]
+    if "heuristic" in sources:
+        ai_status = "heuristic"
+    elif "ai_live" in sources:
+        ai_status = "live"
+    elif "ai_cached" in sources or "sidecar" in sources:
+        ai_status = "cached"
+    else:
+        ai_status = "off"
+
+    elapsed_ms = int((time.perf_counter() - start_time) * 1000)
+    now_dt = datetime.now(timezone.utc)
+
+    draft_report = CaseReport(
+        case=case,
+        evidence=evidence_list,
+        results=all_results,
+        material_inconsistencies=mat_count,
+        material_checks=mat_checks,
+        warnings=warn_count,
+        band=band,
+        band_label=band_label,
+        ai_status=ai_status,
+        thresholds=resolved_profile.model_dump(mode="json"),
+        generated_at=now_dt,
+        elapsed_ms=elapsed_ms,
+        report_hash="",
+        canon_version="jcs-rfc8785-v1",
+    )
+
+    report_dict = draft_report.model_dump(mode="json")
+    rep_hash = compute_report_hash(report_dict)
+    draft_report.report_hash = rep_hash
+    report_dict["report_hash"] = rep_hash
+
+    store.save_report(case_id, report_dict, rep_hash)
+
+    if case.origin == "user":
+        new_pool_entries = []
+        for ev in evidence_list:
+            if ev.kind == "photo" and ev.phash:
+                new_pool_entries.append(
+                    {
+                        "case_id": case.id,
+                        "evidence_id": ev.id,
+                        "phash": ev.phash,
+                        "phash_mirror": ev.phash_mirror,
+                        "dihedral_hashes": ev.dihedral_hashes,
+                        "dhash": ev.dhash,
+                        "origin": "user",
+                        "taken_local": ev.exif.taken_local.isoformat() if ev.exif and ev.exif.taken_local else None,
+                    }
+                )
+        if new_pool_entries:
+            await store.append_to_pool(new_pool_entries)
+
+    await _emit("done", report_dict)
+    return draft_report

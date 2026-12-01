@@ -1,0 +1,49 @@
+profile_id: plastic_epr_in
+display_name: "India Plastic Packaging EPR"
+jurisdiction: "India (Plastic Waste Management Rules / CPCB)"
+default_timezone: "Asia/Kolkata"
+weather_enabled: false
+regulatory_notes: >
+  Screening profile for plastic waste processors (granulation, washing, extrusion),
+  enforcing higher baseline electricity intensity per tonne and stricter slip reconciliation.
+screening_note: "Screening threshold, not a legal or forensic standard."
+enabled_checks:
+  - metadata
+  - editing
+  - sun_scene
+  - weather_scene
+  - duplicate
+  - geo
+  - slip_math
+  - tonnage_match
+  - capacity
+  - energy_balance
+  - continuity
+  - provenance
+weights:
+  sun_scene: 25
+  duplicate: 25
+  slip_math: 25
+  geo: 20
+  tonnage_match: 20
+  capacity: 15
+  energy_balance: 25
+  continuity: 20
+  provenance: 20
+  metadata: 5
+  editing: 5
+  weather_scene: 10
+energy_bounds:
+  plastic_extrusion:
+    fail_below_kwh_per_t: 140.0
+    warn_below_kwh_per_t: 240.0
+    warn_above_kwh_per_t: 1200.0
+  mechanical_shredding:
+    fail_below_kwh_per_t: 35.0
+    warn_below_kwh_per_t: 70.0
+    warn_above_kwh_per_t: 500.0
+slip:
+  tolerance_kg: 25
+tonnage:
+  pass_rel: 0.05
+  warn_rel: 0.12

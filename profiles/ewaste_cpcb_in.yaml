@@ -1,0 +1,88 @@
+profile_id: ewaste_cpcb_in
+display_name: "India E-Waste EPR (CPCB)"
+jurisdiction: "India (E-Waste Management Rules, 2022 / CPCB)"
+default_timezone: "Asia/Kolkata"
+weather_enabled: false
+regulatory_notes: >
+  Screening profile calibrated for India CPCB E-Waste EPR audits (FY 2026-27 70% target),
+  cross-checking weighbridge tonnage, facility capacity, energy intensity, and field photo physics.
+screening_note: "Screening threshold, not a legal or forensic standard."
+enabled_checks:
+  - metadata
+  - editing
+  - sun_scene
+  - weather_scene
+  - duplicate
+  - geo
+  - slip_math
+  - tonnage_match
+  - capacity
+  - energy_balance
+  - continuity
+  - provenance
+weights:
+  sun_scene: 30
+  duplicate: 25
+  slip_math: 25
+  geo: 20
+  tonnage_match: 15
+  capacity: 10
+  energy_balance: 20
+  continuity: 20
+  provenance: 20
+  metadata: 5
+  editing: 5
+  weather_scene: 10
+energy_bounds:
+  manual_dismantling:
+    fail_below_kwh_per_t: 2.0
+    warn_below_kwh_per_t: 5.0
+    warn_above_kwh_per_t: 150.0
+  mechanical_shredding:
+    fail_below_kwh_per_t: 25.0
+    warn_below_kwh_per_t: 55.0
+    warn_above_kwh_per_t: 450.0
+  pcb_recovery:
+    fail_below_kwh_per_t: 60.0
+    warn_below_kwh_per_t: 120.0
+    warn_above_kwh_per_t: 900.0
+  plastic_extrusion:
+    fail_below_kwh_per_t: 120.0
+    warn_below_kwh_per_t: 220.0
+    warn_above_kwh_per_t: 1200.0
+sun:
+  day_min_elev_deg: -0.833
+  twilight_min_elev_deg: -6.0
+  ai_min_confidence: 0.7
+  caliper_uncertainty_deg: 10.0
+geo:
+  plant_pass_m: 150
+  plant_warn_m: 500
+  speed_warn_kmh: 80
+  speed_fail_kmh: 120
+  min_leg_seconds: 60
+  road_tortuosity_factor: 1.25
+duplicate:
+  same_max_bits: 6
+  near_max_bits: 12
+  gray_zone_max_bits: 14
+  orb_min_inliers: 18
+  orb_min_inlier_ratio: 0.25
+slip:
+  tolerance_kg: 20
+tonnage:
+  pass_rel: 0.05
+  warn_rel: 0.15
+capacity:
+  pass_below: 0.85
+  fail_above: 1.0
+editing:
+  modified_gap_seconds: 60
+  editor_keywords: [photoshop, lightroom, gimp, snapseed, canva, picsart, pixlr, affinity, paint.net]
+band:
+  high_min_inconsistencies: 2
+  review_min_warnings: 2
+labels:
+  LOW: "No material inconsistency detected"
+  REVIEW: "Review recommended"
+  HIGH: "Priority review"
