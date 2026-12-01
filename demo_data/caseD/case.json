@@ -1,0 +1,17 @@
+{
+  "id": "caseD",
+  "name": "Dev Fixture D (C2PA Provenance & Low-kWh Energy Balance)",
+  "recycler": "ShredTech Compliance Showcase Ltd",
+  "plant_lat": 13.0287,
+  "plant_lon": 77.5199,
+  "capacity_t_per_month": 500.0,
+  "claimed_monthly_t": 400.0,
+  "claimed_bundle_t": 0.0,
+  "monthly_electricity_kwh": 1200.0,
+  "process_type": "mechanical_shredding",
+  "period": "2026-09",
+  "synthetic": true,
+  "origin": "demo",
+  "demo_key": "caseD",
+  "created_at": "2026-10-07T09:00:00+05:30"
+}

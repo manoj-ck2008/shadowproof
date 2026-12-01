@@ -1,61 +1,119 @@
-/* Design Tokens for SHADOWPROOF */
+/* WCAG AA/AAA Verified Forensic Instrument Design System Tokens */
 
-:root {
+:root,
+[data-theme="dark"] {
   --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: 'IBM Plex Mono', monospace;
 
-  /* Surfaces */
-  --bg-app: #0b0f19;
-  --bg-card: #121826;
-  --bg-card-hover: #182235;
-  --bg-card-subtle: #1c263c;
-  --bg-header: #0f1624;
-  --border-subtle: #1e293b;
-  --border-focus: #3b82f6;
+  /* Surfaces — Dark ("Forensic Lab") */
+  --bg-app: #090D16;
+  --bg-card: #111827;
+  --bg-card-hover: #172033;
+  --bg-card-subtle: #1E293B;
+  --bg-header: #0D1320;
+  --bg-inset: #0B111E;
+  --border-subtle: #1F2937;
+  --border-strong: #334155;
+  --border-focus: #60A5FA;
 
   /* Typography */
-  --text-main: #f8fafc;
-  --text-muted: #94a3b8;
-  --text-dim: #64748b;
+  --text-primary: #F8FAFC;
+  --text-main: #F8FAFC;
+  --text-muted: #94A3B8;
+  --text-dim: #64748B;
 
-  /* Status Colors */
-  --status-fail: #ef4444;
-  --status-fail-bg: rgba(239, 68, 68, 0.12);
-  --status-fail-border: rgba(239, 68, 68, 0.4);
+  /* Semantic Accents & Statuses */
+  --accent: #60A5FA;
+  --accent-solid: #2563EB;
+  --accent-hover: #3B82F6;
 
-  --status-warn: #f59e0b;
-  --status-warn-bg: rgba(245, 158, 11, 0.12);
-  --status-warn-border: rgba(245, 158, 11, 0.4);
+  --status-fail: #F87171;
+  --status-fail-bg: rgba(248, 113, 113, 0.14);
+  --status-fail-border: rgba(248, 113, 113, 0.45);
 
-  --status-pass: #10b981;
-  --status-pass-bg: rgba(16, 185, 129, 0.12);
-  --status-pass-border: rgba(16, 185, 129, 0.4);
+  --status-warn: #FBBF24;
+  --status-warn-bg: rgba(251, 191, 36, 0.14);
+  --status-warn-border: rgba(251, 191, 36, 0.45);
 
-  --status-info: #3b82f6;
-  --status-info-bg: rgba(59, 130, 246, 0.12);
-  --status-info-border: rgba(59, 130, 246, 0.4);
+  --status-pass: #34D399;
+  --status-pass-bg: rgba(52, 211, 153, 0.14);
+  --status-pass-border: rgba(52, 211, 153, 0.45);
 
-  /* Source Badge Colors */
-  --source-computed: #6366f1;
-  --source-ai: #a855f7;
-  --source-heuristic: #ec4899;
-  --source-sidecar: #14b8a6;
-  --source-input: #64748b;
+  --status-info: #60A5FA;
+  --status-info-bg: rgba(96, 165, 250, 0.14);
+  --status-info-border: rgba(96, 165, 250, 0.45);
 
-  /* Elevation */
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -2px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.6), 0 4px 6px -4px rgba(0, 0, 0, 0.6);
+  /* Source Badges */
+  --source-computed: #818CF8;
+  --source-ai: #C084FC;
+  --source-heuristic: #F472B6;
+  --source-sidecar: #2DD4BF;
+  --source-input: #94A3B8;
 
-  /* Radii */
+  /* Elevation & Radii */
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 4px 10px -2px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 16px 32px -6px rgba(0, 0, 0, 0.65);
+
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-full: 9999px;
 }
 
+[data-theme="light"] {
+  /* Surfaces — Light ("Archival Dossier") */
+  --bg-app: #F8F7F4;
+  --bg-card: #FFFFFF;
+  --bg-card-hover: #F1F5F9;
+  --bg-card-subtle: #F1F5F9;
+  --bg-header: #FFFFFF;
+  --bg-inset: #F8FAFC;
+  --border-subtle: #E2E8F0;
+  --border-strong: #CBD5E1;
+  --border-focus: #1D4ED8;
+
+  /* Typography */
+  --text-primary: #0F172A;
+  --text-main: #0F172A;
+  --text-muted: #475569;
+  --text-dim: #64748B;
+
+  /* Semantic Accents & Statuses */
+  --accent: #1D4ED8;
+  --accent-solid: #1D4ED8;
+  --accent-hover: #1E40AF;
+
+  --status-fail: #B91C1C;
+  --status-fail-bg: #FEF2F2;
+  --status-fail-border: #FCA5A5;
+
+  --status-warn: #B45309;
+  --status-warn-bg: #FFFBEB;
+  --status-warn-border: #FCD34D;
+
+  --status-pass: #15803D;
+  --status-pass-bg: #F0FDF4;
+  --status-pass-border: #86EFAC;
+
+  --status-info: #1D4ED8;
+  --status-info-bg: #EFF6FF;
+  --status-info-border: #93C5FD;
+
+  /* Source Badges */
+  --source-computed: #4338CA;
+  --source-ai: #7E22CE;
+  --source-heuristic: #BE185D;
+  --source-sidecar: #0F766E;
+  --source-input: #475569;
+
+  --shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 10px -2px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 16px 32px -6px rgba(15, 23, 42, 0.12);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

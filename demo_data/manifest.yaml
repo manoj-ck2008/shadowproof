@@ -9,3 +9,7 @@ fixtures:
 - key: caseC
   name: Test Fixture Suite
   blurb: Developer suite containing warning conditions and perimeter edge cases.
+- key: caseD
+  name: C2PA & Energy Balance Showcase
+  blurb: Fixture with embedded C2PA Content Credentials and low-kWh mechanical shredding
+    intensity.

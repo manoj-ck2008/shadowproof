@@ -1,8 +1,23 @@
 import { create } from 'zustand';
-import { AppConfig, Case, CaseReport, CheckResult, Evidence, HealthStatus } from './types';
-import { fetchConfig, fetchHealth } from './api';
+import {
+  AppConfig,
+  Case,
+  CaseListItem,
+  CaseReport,
+  CheckResult,
+  Evidence,
+  HealthStatus,
+} from './types';
+import {
+  fetchCaseReport,
+  fetchCasesList,
+  fetchConfig,
+  fetchHealth,
+  loadDemoCase,
+} from './api';
 
-export type Screen = 'picker' | 'results' | 'report';
+export type Screen = 'picker' | 'results' | 'report' | 'capture';
+export type InspectorTab = 'summary' | 'exif' | 'c2pa' | 'ela' | 'override' | 'hashes';
 
 let activeEventSource: EventSource | null = null;
 
@@ -13,53 +28,184 @@ function closeActiveStream() {
   }
 }
 
+function initialScreenFromLocation(): Screen {
+  if (typeof window === 'undefined') return 'picker';
+  const path = window.location.pathname || '';
+  const hash = window.location.hash || '';
+  if (path.endsWith('/capture') || hash.includes('capture')) {
+    return 'capture';
+  }
+  return 'picker';
+}
+
 interface AppState {
   screen: Screen;
   health: HealthStatus | null;
   config: AppConfig | null;
+  casesQueue: CaseListItem[];
   activeCaseId: string | null;
   activeCase: Case | null;
   evidence: Evidence[];
   results: CheckResult[];
   report: CaseReport | null;
+  compareReport: CaseReport | null;
+  compareMode: boolean;
   streamState: 'idle' | 'analyzing' | 'done' | 'error';
   errorMessage: string | null;
 
-  // Actions
+  inspectedEvidenceId: string | null;
+  inspectorTab: InspectorTab;
+  tourOpen: boolean;
+  activePillarFilter: string | null;
+
   setScreen: (screen: Screen) => void;
   loadHealth: () => Promise<void>;
+  loadQueue: () => Promise<void>;
   setActiveCaseId: (caseId: string) => void;
+  openExistingCase: (caseId: string) => Promise<void>;
   startAnalysis: (caseId: string) => void;
+  startCompareAB: () => Promise<void>;
+  clearCompare: () => void;
+  applyReportUpdate: (report: CaseReport) => void;
+  openInspector: (evidenceId: string, tab?: InspectorTab) => void;
+  closeInspector: () => void;
+  setInspectorTab: (tab: InspectorTab) => void;
+  setTourOpen: (open: boolean) => void;
+  setActivePillarFilter: (pillar: string | null) => void;
   resetToPicker: () => void;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
-  screen: 'picker',
+  screen: initialScreenFromLocation(),
   health: null,
   config: null,
+  casesQueue: [],
   activeCaseId: null,
   activeCase: null,
   evidence: [],
   results: [],
   report: null,
+  compareReport: null,
+  compareMode: false,
   streamState: 'idle',
   errorMessage: null,
+
+  inspectedEvidenceId: null,
+  inspectorTab: 'summary',
+  tourOpen: false,
+  activePillarFilter: null,
 
   setScreen: (screen) => set({ screen }),
 
   loadHealth: async () => {
     try {
-      const [h, cfg] = await Promise.all([
+      const [h, cfg, queue] = await Promise.all([
         fetchHealth(),
         fetchConfig().catch(() => null),
+        fetchCasesList().catch(() => []),
       ]);
-      set({ health: h, config: cfg });
+      set({ health: h, config: cfg, casesQueue: queue });
     } catch {
-      // Ignore initial health check error
+      // Ignore initial startup fetch error
+    }
+  },
+
+  loadQueue: async () => {
+    try {
+      const queue = await fetchCasesList();
+      set({ casesQueue: queue });
+    } catch {
+      // Ignore transient queue error
     }
   },
 
   setActiveCaseId: (caseId) => set({ activeCaseId: caseId }),
+
+  openExistingCase: async (caseId: string) => {
+    closeActiveStream();
+    try {
+      const reportData = await fetchCaseReport(caseId);
+      set({
+        screen: 'results',
+        activeCaseId: caseId,
+        activeCase: reportData.case,
+        evidence: reportData.evidence,
+        results: reportData.results,
+        report: reportData,
+        streamState: 'done',
+        errorMessage: null,
+        compareMode: false,
+        compareReport: null,
+        inspectedEvidenceId: null,
+      });
+    } catch {
+      get().startAnalysis(caseId);
+    }
+  },
+
+  applyReportUpdate: (reportData: CaseReport) => {
+    set({
+      report: reportData,
+      activeCase: reportData.case,
+      evidence: reportData.evidence,
+      results: reportData.results,
+      streamState: 'done',
+    });
+    void get().loadQueue();
+  },
+
+  openInspector: (evidenceId, tab = 'summary') =>
+    set({ inspectedEvidenceId: evidenceId, inspectorTab: tab }),
+
+  closeInspector: () => set({ inspectedEvidenceId: null }),
+
+  setInspectorTab: (tab) => set({ inspectorTab: tab }),
+
+  setTourOpen: (open) => set({ tourOpen: open }),
+
+  setActivePillarFilter: (pillar) => set({ activePillarFilter: pillar }),
+
+  clearCompare: () => set({ compareMode: false, compareReport: null }),
+
+  startCompareAB: async () => {
+    closeActiveStream();
+    set({
+      screen: 'results',
+      streamState: 'analyzing',
+      compareMode: true,
+      compareReport: null,
+      errorMessage: null,
+    });
+    try {
+      const [idA, idB] = await Promise.all([loadDemoCase('caseA'), loadDemoCase('caseB')]);
+      const [resA, resB] = await Promise.all([
+        fetch(`/api/cases/${idA}/analyze`, { method: 'POST' }),
+        fetch(`/api/cases/${idB}/analyze`, { method: 'POST' }),
+      ]);
+      if (!resA.ok || !resB.ok) throw new Error('Compare analysis failed');
+      const [repA, repB]: [CaseReport, CaseReport] = await Promise.all([
+        resA.json(),
+        resB.json(),
+      ]);
+      set({
+        activeCaseId: repA.case.id,
+        activeCase: repA.case,
+        evidence: repA.evidence,
+        results: repA.results,
+        report: repA,
+        compareReport: repB,
+        compareMode: true,
+        streamState: 'done',
+      });
+      void get().loadQueue();
+    } catch (err: any) {
+      set({
+        streamState: 'error',
+        errorMessage: err?.message || 'Comparison failed',
+        compareMode: false,
+      });
+    }
+  },
 
   resetToPicker: () => {
     closeActiveStream();
@@ -70,8 +216,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       evidence: [],
       results: [],
       report: null,
+      compareReport: null,
+      compareMode: false,
       streamState: 'idle',
       errorMessage: null,
+      inspectedEvidenceId: null,
+      activePillarFilter: null,
     });
   },
 
@@ -83,15 +233,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       streamState: 'analyzing',
       results: [],
       report: null,
+      compareReport: null,
+      compareMode: false,
       errorMessage: null,
+      inspectedEvidenceId: null,
+      activePillarFilter: null,
     });
 
     const eventSource = new EventSource(`/api/cases/${caseId}/analyze/stream`);
     activeEventSource = eventSource;
-
-    eventSource.addEventListener('start', () => {
-      // Stream started
-    });
 
     eventSource.addEventListener('check', (e) => {
       if (activeEventSource !== eventSource) return;
@@ -106,10 +256,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     });
 
-    eventSource.addEventListener('summary', () => {
-      // Summary received
-    });
-
     eventSource.addEventListener('done', (e) => {
       if (activeEventSource !== eventSource) return;
       try {
@@ -121,6 +267,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           results: reportData.results,
           streamState: 'done',
         });
+        void get().loadQueue();
       } catch (err) {
         console.error('Failed to parse done event', err);
       } finally {
@@ -132,12 +279,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (activeEventSource !== eventSource) return;
       let errMsg = 'Connection closed or analysis error occurred';
       try {
-        // SSE error event data if provided
         const parsed = JSON.parse((e as MessageEvent).data);
         if (parsed.message) errMsg = parsed.message;
       } catch {}
 
-      // If already done, ignore close error
       if (get().streamState !== 'done') {
         set({ streamState: 'error', errorMessage: errMsg });
       }

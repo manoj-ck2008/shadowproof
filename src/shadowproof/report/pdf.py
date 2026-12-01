@@ -21,6 +21,9 @@ from reportlab.platypus import (
 )
 import qrcode
 
+from shadowproof.crypto.pades import sign_pdf_pades
+from shadowproof.report.charts import build_geo_radar_drawing, build_solar_curve_drawing
+
 
 class NumberedCanvas(canvas.Canvas):
     """Two-pass canvas for dynamic total page count and professional running headers."""
@@ -251,7 +254,7 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
     story.append(banner_table)
     story.append(Spacer(1, 10))
 
-    story.append(Paragraph("<b>Four Core Forensic Questions</b>", heading2_style))
+    story.append(Paragraph("<b>Five Core Forensic Questions</b>", heading2_style))
 
     results = report_dict.get("results", [])
 
@@ -281,6 +284,7 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
         ("Can the numbers coexist?", ["slip_math", "tonnage_match", "capacity", "energy_balance", "continuity"]),
         ("Can the images coexist?", ["duplicate"]),
         ("Can the places and times coexist?", ["geo"]),
+        ("Are Digital Content Credentials intact?", ["provenance"]),
     ]
 
     for q_text, c_list in questions_map:
@@ -421,6 +425,27 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
 
         flowables_for_finding.append(Spacer(1, 6))
         story.append(KeepTogether(flowables_for_finding))
+
+    # Vector forensic diagrams section
+    chart_flowables = []
+    for res in results:
+        if res.get("id") == "sun_scene" and (res.get("status") in ("fail", "warn") or not chart_flowables):
+            d_sun = build_solar_curve_drawing(res)
+            if d_sun is not None:
+                chart_flowables.append(d_sun)
+                chart_flowables.append(Spacer(1, 6))
+                break
+    for res in results:
+        if res.get("id") == "geo" and res.get("scope") == "case":
+            d_geo = build_geo_radar_drawing(case_info, res)
+            if d_geo is not None:
+                chart_flowables.append(d_geo)
+                chart_flowables.append(Spacer(1, 6))
+                break
+    if chart_flowables:
+        story.append(Spacer(1, 4))
+        story.append(Paragraph("<b>Vector Physical Diagrams</b>", heading2_style))
+        story.extend(chart_flowables)
 
     story.append(Spacer(1, 6))
     story.append(Paragraph("<b>Evidence Appendix</b>", heading2_style))
@@ -575,4 +600,11 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
 
     story.append(KeepTogether([verify_table]))
     doc.build(story, canvasmaker=NumberedCanvas)
-    return buf.getvalue()
+    pdf_bytes = buf.getvalue()
+
+    cert_file = os.environ.get("SHADOWPROOF_PADES_CERT", "").strip()
+    key_file = os.environ.get("SHADOWPROOF_PADES_KEY", "").strip()
+    if cert_file and key_file and os.path.exists(cert_file) and os.path.exists(key_file):
+        with open(cert_file, "rb") as cf, open(key_file, "rb") as kf:
+            pdf_bytes, _, _ = sign_pdf_pades(pdf_bytes, cert_pem=cf.read(), key_pem=kf.read())
+    return pdf_bytes

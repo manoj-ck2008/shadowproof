@@ -1,72 +1,96 @@
-/* Base CSS & Reset for SHADOWPROOF */
+@import "tailwindcss";
 
-*, *::before, *::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    background-color: var(--bg-app);
+    color: var(--text-primary);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  button {
+    font-family: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    border-radius: var(--radius-md);
+  }
+
+  input, select, textarea {
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--text-primary);
+    background: var(--bg-card);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 8px 12px;
+  }
+
+  input:focus, select:focus, textarea:focus, button:focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 2px;
+  }
+
+  a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
 }
 
-body {
-  font-family: var(--font-sans);
-  background-color: var(--bg-app);
-  color: var(--text-main);
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+/* Shared semantic component classes */
+.sp-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
 }
 
-button {
-  font-family: inherit;
-  font-size: 14px;
-  cursor: pointer;
-  border: none;
-  background: transparent;
-  color: inherit;
-  border-radius: var(--radius-md);
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-input, select, textarea {
-  font-family: inherit;
-  font-size: 14px;
-  color: var(--text-main);
-  background: var(--bg-card);
+.sp-inset {
+  background-color: var(--bg-inset);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  padding: 8px 12px;
 }
 
-input:focus, select:focus, textarea:focus {
-  outline: none;
-  border-color: var(--border-focus);
-}
-
-a {
-  color: #60a5fa;
-  text-decoration: none;
-}
-
-a:hover {
-  text-decoration: underline;
-}
-
-/* Common UI Utilities */
 .btn-primary {
-  background-color: #2563eb;
+  background-color: var(--accent-solid);
   color: #ffffff;
   padding: 8px 16px;
-  font-weight: 500;
+  font-weight: 600;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 .btn-primary:hover {
-  background-color: #1d4ed8;
+  background-color: var(--accent-hover);
+}
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .btn-secondary {
   background-color: var(--bg-card-subtle);
-  color: var(--text-main);
-  border: 1px solid var(--border-subtle);
-  padding: 8px 16px;
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  padding: 8px 14px;
   font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 .btn-secondary:hover {
   background-color: var(--bg-card-hover);
@@ -75,8 +99,8 @@ a:hover {
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
+  gap: 5px;
+  padding: 3px 9px;
   border-radius: var(--radius-sm);
   font-size: 12px;
   font-weight: 500;
@@ -85,21 +109,21 @@ a:hover {
 
 .badge-source {
   font-size: 11px;
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--bg-card-subtle);
 }
 
-/* Status Pill */
 .status-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
   border-radius: var(--radius-full);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 .status-pill.fail {
   background-color: var(--status-fail-bg);
@@ -122,7 +146,11 @@ a:hover {
   color: var(--status-info);
 }
 
-/* Print Friendly Styles */
+@page {
+  size: letter;
+  margin: 0.6in;
+}
+
 @media print {
   body {
     background-color: #ffffff !important;
@@ -131,8 +159,8 @@ a:hover {
   .no-print {
     display: none !important;
   }
-  .card, .container {
-    border: 1px solid #cccccc !important;
+  .card, .container, .sp-card {
+    border: 1px solid #cbd5e1 !important;
     box-shadow: none !important;
     background: #ffffff !important;
     color: #000000 !important;

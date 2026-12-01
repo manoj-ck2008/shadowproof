@@ -1,87 +1,165 @@
 import React from 'react';
+import {
+  ArrowLeft,
+  Camera,
+  Compass,
+  FileCheck2,
+  ShieldCheck,
+  WifiOff,
+} from 'lucide-react';
 import { useAppStore } from '../store';
-import { Shield, Sparkles, WifiOff, Database, AlertCircle } from 'lucide-react';
+import { ThemeToggle } from './ThemeToggle';
 
 export const Header: React.FC = () => {
-  const { health, resetToPicker, screen } = useAppStore();
+  const {
+    screen,
+    health,
+    activeCase,
+    config,
+    setScreen,
+    resetToPicker,
+    setTourOpen,
+  } = useAppStore();
 
-  const renderAiBadge = () => {
-    if (!health) return null;
+  const activeProfile = config?.profiles?.find(
+    (p) => p.profile_id === (activeCase?.profile_id || 'ewaste_cpcb_in')
+  );
 
-    if (health.offline_mode || health.ai === 'offline') {
+  const aiChip = () => {
+    if (!health) {
       return (
-        <span className="badge" style={{ backgroundColor: 'rgba(148, 163, 184, 0.15)', color: '#94a3b8' }}>
-          <WifiOff size={13} />
-          Offline Mode
+        <span className="badge badge-info" title="Checking system readiness">
+          AI: checking
         </span>
       );
     }
-    if (health.ai === 'no_key') {
+    if (health.offline_mode || health.ai === 'offline') {
       return (
-        <span className="badge" style={{ backgroundColor: 'rgba(234, 179, 8, 0.15)', color: '#eab308' }}>
-          <Database size={13} />
-          AI Offline (Cache Only)
+        <span className="badge badge-info" title="Air-gapped deterministic + cached execution">
+          <WifiOff size={12} /> Offline Air-Gapped
+        </span>
+      );
+    }
+    if (health.ai === 'ready') {
+      const label = health.provider && health.provider !== 'auto'
+        ? `${health.provider} · ${health.model}`
+        : health.model;
+      return (
+        <span className="badge badge-pass" title={`Active Observer: ${label}`}>
+          AI: {label}
         </span>
       );
     }
     return (
-      <span className="badge" style={{ backgroundColor: 'rgba(168, 85, 247, 0.15)', color: '#c084fc' }}>
-        <Sparkles size={13} />
-        {health.model}
+      <span className="badge badge-warn" title="No cloud key; deterministic + heuristic cache active">
+        Local Heuristic + Cache
       </span>
     );
   };
 
   return (
-    <header style={{
-      backgroundColor: 'var(--bg-header)',
-      borderBottom: '1px solid var(--border-subtle)',
-      padding: '16px 24px',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      position: 'sticky',
-      top: 0,
-      zIndex: 10,
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', cursor: 'pointer' }} onClick={resetToPicker}>
-        <div style={{
-          backgroundColor: '#2563eb',
-          color: '#ffffff',
-          borderRadius: 'var(--radius-md)',
-          padding: '8px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}>
-          <Shield size={22} />
-        </div>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '18px', fontWeight: 700, letterSpacing: '0.02em', color: '#ffffff' }}>
-              SHADOWPROOF
-            </span>
-            <span className="badge" style={{ backgroundColor: '#1e293b', color: '#94a3b8' }}>v1.1</span>
-          </div>
-          <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0 }}>
-            Forensic pre-audit engine for e-waste EPR claims
-          </p>
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        {health && !health.demo_cache_complete && (
-          <span className="badge" style={{ backgroundColor: 'rgba(239, 68, 68, 0.15)', color: '#f87171' }}>
-            <AlertCircle size={13} />
-            Demo cache incomplete
-          </span>
-        )}
-        {renderAiBadge()}
-        {screen !== 'picker' && (
-          <button className="btn-secondary" onClick={resetToPicker} style={{ fontSize: '13px', padding: '6px 12px' }}>
-            New Claim
+    <header
+      className="no-print sticky top-0 z-30 border-b"
+      style={{
+        backgroundColor: 'var(--bg-header)',
+        borderColor: 'var(--border-subtle)',
+      }}
+    >
+      <div
+        className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3"
+      >
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={resetToPicker}
+            className="flex items-center gap-2.5 text-left transition-opacity hover:opacity-85"
+            aria-label="SHADOWPROOF home"
+          >
+            <div
+              className="flex h-9 w-9 items-center justify-center rounded-lg border"
+              style={{
+                backgroundColor: 'var(--accent-solid)',
+                borderColor: 'var(--accent)',
+                color: '#FFFFFF',
+              }}
+            >
+              <ShieldCheck size={20} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                  SHADOWPROOF
+                </span>
+                <span className="badge badge-source font-mono text-[10px]">
+                  v{config?.version || '2.0.0'}
+                </span>
+              </div>
+              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                Don&apos;t trust the certificate. Check the shadow.
+              </div>
+            </div>
           </button>
-        )}
+
+          {activeCase && screen !== 'picker' && (
+            <div
+              className="hidden items-center gap-2 border-l pl-3 md:flex"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <span className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+                {activeCase.recycler}
+              </span>
+              <span className="badge badge-info">
+                {activeProfile?.display_name || activeCase.profile_id || 'India CPCB E-Waste'}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {aiChip()}
+
+          <button
+            type="button"
+            onClick={() => setTourOpen(true)}
+            className="btn-secondary"
+            style={{ padding: '6px 10px', fontSize: '12px' }}
+          >
+            <Compass size={14} /> Guided Tour
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setScreen(screen === 'capture' ? 'picker' : 'capture')}
+            className="btn-secondary"
+            style={{ padding: '6px 10px', fontSize: '12px' }}
+          >
+            <Camera size={14} /> {screen === 'capture' ? 'Exit Capture' : 'Capture PWA'}
+          </button>
+
+          {screen === 'results' && activeCase && (
+            <button
+              type="button"
+              onClick={() => setScreen('report')}
+              className="btn-primary"
+              style={{ padding: '6px 12px', fontSize: '12px' }}
+            >
+              <FileCheck2 size={14} /> Audit Dossier
+            </button>
+          )}
+
+          {screen !== 'picker' && (
+            <button
+              type="button"
+              onClick={resetToPicker}
+              className="btn-secondary"
+              style={{ padding: '6px 10px', fontSize: '12px' }}
+            >
+              <ArrowLeft size={14} /> Cases
+            </button>
+          )}
+
+          <ThemeToggle />
+        </div>
       </div>
     </header>
   );

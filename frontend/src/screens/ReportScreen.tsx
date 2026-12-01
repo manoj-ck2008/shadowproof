@@ -1,248 +1,172 @@
 import React from 'react';
+import {
+  Archive,
+  ArrowLeft,
+  ExternalLink,
+  FileDown,
+  Printer,
+  ShieldCheck,
+} from 'lucide-react';
+import { getBundleDownloadUrl, getPdfDownloadUrl } from '../api';
+import { PILLARS } from '../components/FivePillarMatrix';
 import { useAppStore } from '../store';
-import { Printer, ArrowLeft, Download } from 'lucide-react';
-import { getThumbnailUrl } from '../api';
 
 export const ReportScreen: React.FC = () => {
-  const { report, setScreen } = useAppStore();
+  const { report, activeCase, setScreen } = useAppStore();
 
-  if (!report) {
+  if (!report || !activeCase) {
     return (
-      <div style={{ maxWidth: '800px', margin: '60px auto', textAlign: 'center' }}>
-        <p>No report loaded.</p>
-        <button className="btn-secondary" onClick={() => setScreen('picker')} style={{ marginTop: '16px' }}>
-          Back to Claim Selection
-        </button>
+      <div className="mx-auto max-w-4xl p-6 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+        No active dossier selected. Run or load a case first.
       </div>
     );
   }
 
-  const { case: claimCase, results, evidence, report_hash, generated_at, band_label, material_inconsistencies } = report;
-
-  // Group findings: fail, then warn, then pass/info
-  const sortedFindings = [...results].sort((a, b) => {
-    const score = (status: string) => (status === 'fail' ? 3 : (status === 'warn' ? 2 : 1));
-    return score(b.status) - score(a.status);
-  });
-
   return (
-    <div style={{ maxWidth: '900px', margin: '30px auto', padding: '0 20px' }}>
-      {/* Action Bar (hidden when printing) */}
-      <div className="no-print" style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: '24px',
-      }}>
-        <button
-          className="btn-secondary"
-          onClick={() => setScreen('results')}
-          style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-        >
-          <ArrowLeft size={16} /> Back to Results
+    <div className="mx-auto max-w-5xl space-y-5">
+      <div className="no-print flex flex-wrap items-center justify-between gap-3">
+        <button type="button" onClick={() => setScreen('results')} className="btn-secondary text-xs">
+          <ArrowLeft size={14} /> Back to Findings
         </button>
-
-        <div style={{ display: 'flex', gap: '12px' }}>
-          <a
-            href={`/api/cases/${claimCase.id}/report.pdf`}
-            download={`SHADOWPROOF-${claimCase.id}.pdf`}
-            className="btn-secondary"
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', textDecoration: 'none' }}
-          >
-            <Download size={16} /> Download PDF
+        <div className="flex flex-wrap items-center gap-2">
+          <a href={getPdfDownloadUrl(activeCase.id)} className="btn-secondary text-xs">
+            <FileDown size={14} /> Download Vector PDF
           </a>
-          <button
-            className="btn-primary"
-            onClick={() => window.print()}
-            style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+          <a href={getBundleDownloadUrl(activeCase.id)} className="btn-secondary text-xs">
+            <Archive size={14} /> Download .spbundle.zip
+          </a>
+          <a
+            href={`/verify/${report.report_hash}`}
+            target="_blank"
+            rel="noreferrer"
+            className="btn-secondary text-xs"
           >
-            <Printer size={16} /> Print Document
+            <ExternalLink size={14} /> Public Verification Record
+          </a>
+          <button type="button" onClick={() => window.print()} className="btn-primary text-xs">
+            <Printer size={14} /> Print Dossier
           </button>
         </div>
       </div>
 
-      {/* Formal Printable Document Card */}
-      <div className="card" style={{
-        backgroundColor: '#ffffff',
-        color: '#0f172a',
-        padding: '48px',
-        borderRadius: 'var(--radius-lg)',
-        boxShadow: 'var(--shadow-lg)',
-      }}>
-        {/* Document Header */}
-        <div style={{ borderBottom: '2px solid #0f172a', paddingBottom: '20px', marginBottom: '28px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      {/* Archival Dossier Body */}
+      <article className="card space-y-6 p-6">
+        <header className="border-b pb-4" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <div style={{ fontSize: '12px', fontWeight: 700, letterSpacing: '0.08em', color: '#64748b', textTransform: 'uppercase' }}>
-                Forensic Pre-Audit Report
+              <div className="font-mono text-xs uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
+                SHADOWPROOF Screening Dossier
               </div>
-              <h1 style={{ fontSize: '26px', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>
-                SHADOWPROOF EPR CLAIM AUDIT
+              <h1 className="mt-1 text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
+                {activeCase.name}
               </h1>
-              <p style={{ fontSize: '13px', color: '#475569', marginTop: '2px' }}>
-                Automated physical, document, spatial-temporal and image reuse pre-audit
-              </p>
+              <div className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                Recycler: {activeCase.recycler} · Period: {activeCase.period} · Profile:{' '}
+                {activeCase.profile_id || 'ewaste_cpcb_in'}
+              </div>
             </div>
-
-            {/* Offline QR Code and Verification Badge */}
-            <div style={{ textAlign: 'center' }}>
-              <img
-                src={`/api/qr/${report_hash}`}
-                alt="Verification QR Code"
-                style={{ width: '84px', height: '84px', border: '1px solid #e2e8f0', borderRadius: '4px' }}
-              />
-              <div style={{ fontSize: '10px', color: '#64748b', fontFamily: 'var(--font-mono)', marginTop: '4px' }}>
-                Scan to Verify
+            <div className="text-right">
+              <span
+                className={`badge ${
+                  report.band === 'HIGH'
+                    ? 'badge-fail'
+                    : report.band === 'REVIEW'
+                    ? 'badge-warn'
+                    : 'badge-pass'
+                }`}
+              >
+                {report.band_label}
+              </span>
+              <div className="mt-1.5 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
+                {report.material_inconsistencies} material incompatibilities · {report.warnings} warnings
               </div>
             </div>
           </div>
-        </div>
+        </header>
 
-        {/* Claim Particulars */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: '12px',
-          backgroundColor: '#f8fafc',
-          border: '1px solid #e2e8f0',
-          borderRadius: 'var(--radius-md)',
-          padding: '16px',
-          fontSize: '13px',
-          marginBottom: '28px',
-        }}>
-          <div><strong>Claim ID:</strong> {claimCase.id}</div>
-          <div><strong>Period:</strong> {claimCase.period}</div>
-          <div><strong>Recycler:</strong> {claimCase.recycler}</div>
-          <div><strong>Bundle Volume:</strong> {claimCase.claimed_bundle_t.toFixed(1)} t</div>
-          <div><strong>Plant Coordinates:</strong> {claimCase.plant_lat.toFixed(4)}, {claimCase.plant_lon.toFixed(4)}</div>
-          <div><strong>Monthly Capacity:</strong> {claimCase.capacity_t_per_month.toFixed(0)} t ({claimCase.claimed_monthly_t.toFixed(0)} t claimed)</div>
-          <div><strong>Report Generated:</strong> {new Date(generated_at).toLocaleString('en-GB')}</div>
-          <div><strong>Integrity Hash:</strong> <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px' }}>{report_hash.slice(0, 16)}...</span></div>
-        </div>
-
-        {/* Executive Findings Summary */}
-        <div style={{
-          backgroundColor: material_inconsistencies > 0 ? '#fef2f2' : '#f0fdf4',
-          border: material_inconsistencies > 0 ? '1.5px solid #f87171' : '1.5px solid #86efac',
-          borderRadius: 'var(--radius-md)',
-          padding: '20px',
-          marginBottom: '32px',
-        }}>
-          <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: material_inconsistencies > 0 ? '#b91c1c' : '#15803d' }}>
-            Audit Screening Outcome
+        {/* Cryptographic Manifest Block */}
+        <section
+          className="rounded-lg border p-4 font-mono text-xs"
+          style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="mb-2 flex items-center gap-2 font-sans text-xs font-bold" style={{ color: 'var(--accent)' }}>
+            <ShieldCheck size={15} /> Cryptographic Integrity &amp; Reproducibility Envelope
           </div>
-          <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>
-            {band_label} ({material_inconsistencies} material {material_inconsistencies === 1 ? 'inconsistency' : 'inconsistencies'} found)
-          </div>
-          <p style={{ fontSize: '13px', color: '#475569', marginTop: '6px', lineHeight: 1.5 }}>
-            Screening output highlights contradictions derived directly from physical solar constraints, document arithmetic, and image hashes.
-          </p>
-        </div>
-
-        {/* Detailed Findings List */}
-        <h2 style={{ fontSize: '18px', fontWeight: 700, marginBottom: '16px', borderBottom: '1px solid #e2e8f0', paddingBottom: '8px' }}>
-          Finding Derivations
-        </h2>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginBottom: '36px' }}>
-          {sortedFindings.map((f, i) => (
-            <div
-              key={i}
-              style={{
-                border: '1px solid #e2e8f0',
-                borderRadius: 'var(--radius-md)',
-                padding: '16px',
-                backgroundColor: f.status === 'fail' ? '#fffbfa' : '#ffffff',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    padding: '2px 8px',
-                    borderRadius: '4px',
-                    backgroundColor: f.status === 'fail' ? '#fee2e2' : (f.status === 'warn' ? '#fef3c7' : '#dcfce7'),
-                    color: f.status === 'fail' ? '#b91c1c' : (f.status === 'warn' ? '#b45309' : '#15803d'),
-                  }}>
-                    {f.status.toUpperCase()}
-                  </span>
-                  <span style={{ fontWeight: 700, fontSize: '15px' }}>{f.title}</span>
+          <div className="space-y-1 break-all text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            <div>
+              <strong style={{ color: 'var(--text-primary)' }}>Canonical Digest ({report.canon_version || 'jcs-rfc8785-v1'}):</strong>{' '}
+              {report.report_hash}
+            </div>
+            {report.signature ? (
+              <>
+                <div>
+                  <strong style={{ color: 'var(--text-primary)' }}>Operator Ed25519 Key Fingerprint:</strong>{' '}
+                  {report.signature.key_fingerprint}
                 </div>
-                {f.evidence_ids.length > 0 && (
-                  <span style={{ fontSize: '12px', color: '#64748b', fontFamily: 'var(--font-mono)' }}>
-                    [{f.evidence_ids.join(', ')}]
-                  </span>
-                )}
+                <div>
+                  <strong style={{ color: 'var(--text-primary)' }}>Signature (base64):</strong>{' '}
+                  {report.signature.value_b64}
+                </div>
+              </>
+            ) : (
+              <div>Ed25519 Signature: Unsigned in current session environment</div>
+            )}
+          </div>
+        </section>
+
+        {/* Summary by 5 Forensic Pillars */}
+        <section className="space-y-4">
+          <h2 className="text-sm font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            Forensic Findings by Pillar
+          </h2>
+          {PILLARS.map((pillar) => {
+            const pResults = report.results.filter((r) => r.question === pillar.key);
+            if (pResults.length === 0) return null;
+            return (
+              <div key={pillar.key} className="space-y-2">
+                <h3 className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
+                  Pillar {pillar.number}: {pillar.label} — {pillar.question}
+                </h3>
+                <div className="overflow-x-auto rounded border" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr style={{ backgroundColor: 'var(--bg-inset)', color: 'var(--text-muted)' }}>
+                        <th className="p-2.5 font-mono">Check</th>
+                        <th className="p-2.5">Status</th>
+                        <th className="p-2.5">Evidence</th>
+                        <th className="p-2.5">Observation</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pResults.map((r, i) => (
+                        <tr key={i} className="border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                          <td className="p-2.5 font-mono text-[11px]">{r.id}</td>
+                          <td className="p-2.5">
+                            <span className={`badge badge-${r.status}`}>{r.status}</span>
+                          </td>
+                          <td className="p-2.5 font-mono text-[11px]">
+                            {r.evidence_ids.length > 0 ? r.evidence_ids.join(', ') : 'Case'}
+                          </td>
+                          <td className="p-2.5" style={{ color: 'var(--text-muted)' }}>
+                            <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                              {r.title}
+                            </div>
+                            <div>{r.summary}</div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
+            );
+          })}
+        </section>
 
-              <p style={{ fontSize: '13px', color: '#334155', marginBottom: '12px', lineHeight: 1.5 }}>
-                {f.summary}
-              </p>
-
-              <div style={{ backgroundColor: '#f8fafc', padding: '10px 14px', borderRadius: '4px', fontSize: '12px' }}>
-                <div style={{ fontWeight: 600, color: '#64748b', marginBottom: '6px' }}>Derivation Steps:</div>
-                <ol style={{ paddingLeft: '18px', margin: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  {f.derivation.map((s, si) => (
-                    <li key={si} style={{ color: '#475569' }}>
-                      <strong style={{ color: '#0f172a', marginRight: '4px' }}>{s.tag || `[${s.kind}]`}</strong>
-                      {s.text}
-                    </li>
-                  ))}
-                </ol>
-              </div>
-
-              <div style={{ marginTop: '8px', fontSize: '11px', color: '#94a3b8', fontStyle: 'italic' }}>
-                Screening threshold, not a legal or forensic standard.
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Evidence Appendix */}
-        <h2 style={{ fontSize: '18px', fontWeight: 700, marginBottom: '14px', borderBottom: '1px solid #e2e8f0', paddingBottom: '8px' }}>
-          Evidence Index
-        </h2>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(5, 1fr)',
-          gap: '12px',
-          marginBottom: '36px',
-        }}>
-          {evidence.map((ev) => (
-            <div key={ev.id} style={{ border: '1px solid #e2e8f0', borderRadius: '4px', padding: '8px', textAlign: 'center' }}>
-              <img
-                src={getThumbnailUrl(claimCase.id, ev.id)}
-                alt={ev.id}
-                style={{ width: '100%', height: '70px', objectFit: 'cover', borderRadius: '2px', marginBottom: '6px' }}
-                onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
-              />
-              <div style={{ fontWeight: 700, fontSize: '12px' }}>{ev.id}</div>
-              <div style={{ fontSize: '10px', color: '#64748b' }}>{ev.kind}</div>
-              <div style={{ fontSize: '9px', fontFamily: 'var(--font-mono)', color: '#94a3b8', marginTop: '2px' }}>
-                {ev.sha256.slice(0, 8)}...
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Verification & Limitations Footer */}
-        <div style={{
-          borderTop: '2px solid #e2e8f0',
-          paddingTop: '20px',
-          fontSize: '11px',
-          color: '#64748b',
-          lineHeight: 1.6,
-        }}>
-          <p>
-            <strong>Report Verification:</strong> Visit <span style={{ fontFamily: 'var(--font-mono)' }}>/verify/{report_hash}</span> to confirm integrity. The SHA-256 hash was generated canonically from this report structure.
-          </p>
-          <p style={{ marginTop: '6px' }}>
-            <strong>Limits & Disclaimers:</strong> This report verifies nothing about the authenticity of any certificate. Photo metadata can be edited. ShadowProof catches inconsistent or careless evidence, not sophisticated post-processing. The stronger v2 standard is cryptographically signed capture at source.
-          </p>
-        </div>
-      </div>
+        <footer className="border-t pt-4 text-[11px]" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-dim)' }}>
+          Note: Automated checks report physical and documentary consistency screening observations only; every material inconsistency requires human auditor corroboration and does not by itself establish intent.
+        </footer>
+      </article>
     </div>
   );
 };

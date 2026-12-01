@@ -36,11 +36,14 @@ def test_pdf_generation_case_a():
         extracted_text += page.extract_text() or ""
 
     # Required sections and contents
-    assert "SHADOWPROOF" in extracted_text
-    assert "FORENSIC PRE-AUDIT REPORT" in extracted_text
-    assert case_id in extracted_text
-    assert "Four Core Forensic Questions" in extracted_text
-    assert "4 MATERIAL INCONSISTENCIES DETECTED" in extracted_text
+    normalized_text = " ".join(extracted_text.split())
+    assert "SHADOWPROOF" in normalized_text
+    assert "FORENSIC PRE-AUDIT REPORT" in normalized_text
+    assert case_id in normalized_text
+    assert "Five Core Forensic Questions" in normalized_text
+    assert "Are Digital Content Credentials intact?" in normalized_text
+    assert "Vector Physical Diagrams" in normalized_text
+    assert "4 MATERIAL INCONSISTENCIES DETECTED" in normalized_text
 
     # Mandatory sun disclaimer verbatim
     mandatory_phrase = "This does not prove manipulation. It shows that the supplied timestamp and the observed lighting cannot both be right."

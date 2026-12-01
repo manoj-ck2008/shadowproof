@@ -68,13 +68,11 @@ class SQLiteCaseRepository:
         if not seed_pool.exists():
             return
         with self._db_lock:
-            row = conn.execute("SELECT COUNT(*) AS cnt FROM phash_index WHERE origin = 'seed'").fetchone()
-            if row and row["cnt"] > 0:
-                return
             try:
                 entries = json.loads(seed_pool.read_text(encoding="utf-8"))
             except Exception:
                 return
+            conn.execute("DELETE FROM phash_index WHERE origin = 'seed'")
             for e in entries:
                 p0 = e.get("phash")
                 if not p0:

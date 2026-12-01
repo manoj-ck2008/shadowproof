@@ -2,6 +2,7 @@
 
 import json
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 import yaml
 
 from shadowproof.api.state import store
@@ -51,10 +52,20 @@ async def get_demo_cases():
     return cases
 
 
+@router.get("/demo/pool/{evidence_id}")
+async def get_demo_pool_image(evidence_id: str):
+    """Serve historical seed pool photo for side-by-side comparison studio."""
+    if evidence_id in ("P_HISTORICAL_01", "P_HIST_01", "pool_orig"):
+        pool_path = get_root_dir() / "demo_data" / "pool_orig.jpg"
+        if pool_path.exists():
+            return FileResponse(str(pool_path), media_type="image/jpeg")
+    raise HTTPException(status_code=404, detail="Historical pool image not found")
+
+
 @router.post("/demo/load/{key}")
 async def load_demo_case(key: str):
     """Instantiate a fresh claim instance from committed demo fixtures."""
-    if key not in ("caseA", "caseB", "caseC"):
+    if key not in ("caseA", "caseB", "caseC", "caseD"):
         raise HTTPException(status_code=404, detail=f"Demo case {key} does not exist")
 
     try:

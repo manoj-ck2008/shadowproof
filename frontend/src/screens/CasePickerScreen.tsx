@@ -1,33 +1,56 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeftRight,
+  Building2,
+  Calendar,
+  FolderUp,
+  Loader2,
+  Play,
+  PlusCircle,
+  Scale,
+  UploadCloud,
+} from 'lucide-react';
+import {
+  createCase,
+  fetchDemoCases,
+  importCaseZip,
+  loadDemoCase,
+  uploadEvidence,
+} from '../api';
 import { useAppStore } from '../store';
-import { fetchDemoCases, loadDemoCase, createCase, uploadEvidence } from '../api';
 import { DemoCaseMeta } from '../types';
-import { FileText, Camera } from 'lucide-react';
 
 export const CasePickerScreen: React.FC = () => {
-  const { startAnalysis } = useAppStore();
+  const { config, startAnalysis, startCompareAB, loadQueue, setScreen } = useAppStore();
+
   const [demoCases, setDemoCases] = useState<DemoCaseMeta[]>([]);
   const [loadingKey, setLoadingKey] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'demo' | 'custom'>('demo');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Custom upload form states
-  const [claimName, setClaimName] = useState('Custom EPR Claim Bundle');
-  const [recycler, setRecycler] = useState('Universal Recovery Solutions');
-  const [plantLat, setPlantLat] = useState('13.0287');
-  const [plantLon, setPlantLon] = useState('77.5199');
-  const [capacityMonthly, setCapacityMonthly] = useState('500.0');
-  const [claimedMonthly, setClaimedMonthly] = useState('450.0');
-  const [claimedBundle, setClaimedBundle] = useState('15.0');
-  const [period, setPeriod] = useState('2026-09');
+  const zipRef = useRef<HTMLInputElement | null>(null);
+  const [zipProfile, setZipProfile] = useState('ewaste_cpcb_in');
+  const [zipLoading, setZipLoading] = useState(false);
+
+  const [showCustom, setShowCustom] = useState(false);
+  const [name, setName] = useState('');
+  const [recycler, setRecycler] = useState('');
+  const [profileId, setProfileId] = useState('ewaste_cpcb_in');
+  const [lat, setLat] = useState('22.7196');
+  const [lon, setLon] = useState('75.8577');
+  const [capT, setCapT] = useState('120');
+  const [claimedMonT, setClaimedMonT] = useState('85');
+  const [claimedBundleT, setClaimedBundleT] = useState('22.4');
+  const [electricityKwh, setElectricityKwh] = useState('');
+  const [processType, setProcessType] = useState('unspecified');
+  const [period, setPeriod] = useState('2026-10');
   const [photos, setPhotos] = useState<File[]>([]);
   const [slips, setSlips] = useState<File[]>([]);
-  const [customUploading, setCustomUploading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     fetchDemoCases()
-      .then((data) => setDemoCases(data))
-      .catch((err) => console.error(err));
+      .then(setDemoCases)
+      .catch((err) => setErrorMsg(err.message));
   }, []);
 
   const handleLoadDemo = async (key: string) => {
@@ -37,348 +60,413 @@ export const CasePickerScreen: React.FC = () => {
       const caseId = await loadDemoCase(key);
       startAnalysis(caseId);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to load demo case');
+      setErrorMsg(err.message || 'Failed to start demo');
       setLoadingKey(null);
     }
   };
 
-  const handleCustomSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (photos.length === 0 && slips.length === 0) {
-      setErrorMsg('Please attach at least one photo or weighbridge slip.');
-      return;
-    }
-    setCustomUploading(true);
+  const handleZipImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setZipLoading(true);
     setErrorMsg(null);
     try {
-      const created = await createCase({
-        name: claimName,
-        recycler: recycler,
-        plant_lat: parseFloat(plantLat) || 13.0287,
-        plant_lon: parseFloat(plantLon) || 77.5199,
-        capacity_t_per_month: parseFloat(capacityMonthly) || 500.0,
-        claimed_monthly_t: parseFloat(claimedMonthly) || 450.0,
-        claimed_bundle_t: parseFloat(claimedBundle) || 15.0,
-        period: period,
-      });
-
-      const allFiles = [...photos, ...slips];
-      const kinds = [...photos.map(() => 'photo'), ...slips.map(() => 'slip')];
-      await uploadEvidence(created.id, allFiles, kinds);
-
-      startAnalysis(created.id);
+      const res = await importCaseZip(file, zipProfile);
+      await loadQueue();
+      startAnalysis(res.case_id);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to submit custom claim');
-      setCustomUploading(false);
+      setErrorMsg(err?.message || 'Failed to import ZIP archive');
+    } finally {
+      setZipLoading(false);
+      if (zipRef.current) zipRef.current.value = '';
     }
   };
 
-  return (
-    <div style={{ maxWidth: '960px', margin: '40px auto', padding: '0 20px' }}>
-      {/* Hero Headline */}
-      <div style={{ textAlign: 'center', marginBottom: '40px' }}>
-        <h1 style={{ fontSize: '32px', fontWeight: 700, marginBottom: '12px', color: '#ffffff' }}>
-          Don't trust the certificate. Check the shadow.
-        </h1>
-        <p style={{ fontSize: '16px', color: 'var(--text-muted)', maxWidth: '680px', margin: '0 auto', lineHeight: 1.6 }}>
-          Automated forensic cross-examination of e-waste EPR claims. Cross-checks photographic evidence, weighbridge slips, and reported tonnages against independent physical solar constraints, document arithmetic, and image reuse.
-        </p>
-      </div>
+  const handleCreateCustom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !recycler.trim()) {
+      setErrorMsg('Please enter a case name and recycler name');
+      return;
+    }
+    if (photos.length === 0 && slips.length === 0) {
+      setErrorMsg('Please attach at least one site photo or weighbridge slip');
+      return;
+    }
 
-      {/* Tabs */}
-      <div style={{ display: 'flex', gap: '8px', borderBottom: '1px solid var(--border-subtle)', marginBottom: '32px' }}>
-        <button
-          onClick={() => setActiveTab('demo')}
-          style={{
-            padding: '12px 20px',
-            fontWeight: 600,
-            borderBottom: activeTab === 'demo' ? '2px solid #3b82f6' : '2px solid transparent',
-            color: activeTab === 'demo' ? '#ffffff' : 'var(--text-muted)',
-          }}
-        >
-          Pre-Loaded Audit Samples
-        </button>
-        <button
-          onClick={() => setActiveTab('custom')}
-          style={{
-            padding: '12px 20px',
-            fontWeight: 600,
-            borderBottom: activeTab === 'custom' ? '2px solid #3b82f6' : '2px solid transparent',
-            color: activeTab === 'custom' ? '#ffffff' : 'var(--text-muted)',
-          }}
-        >
-          Upload Custom EPR Claim
-        </button>
-      </div>
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const newCase = await createCase({
+        name,
+        recycler,
+        profile_id: profileId,
+        plant_lat: parseFloat(lat),
+        plant_lon: parseFloat(lon),
+        capacity_t_per_month: parseFloat(capT),
+        claimed_monthly_t: parseFloat(claimedMonT),
+        claimed_bundle_t: parseFloat(claimedBundleT),
+        monthly_electricity_kwh: electricityKwh.trim() ? parseFloat(electricityKwh) : null,
+        process_type: processType,
+        period,
+      });
+
+      const allFiles = [...photos, ...slips];
+      const allKinds = [
+        ...photos.map(() => 'photo'),
+        ...slips.map(() => 'slip'),
+      ];
+      await uploadEvidence(newCase.id, allFiles, allKinds);
+      await loadQueue();
+      startAnalysis(newCase.id);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to create custom case');
+      setSubmitting(false);
+    }
+  };
+
+  const profiles = config?.profiles || [
+    { profile_id: 'ewaste_cpcb_in', display_name: 'India CPCB E-Waste EPR', jurisdiction: 'IN' },
+    { profile_id: 'plastic_epr_in', display_name: 'India Plastic EPR', jurisdiction: 'IN' },
+    { profile_id: 'battery_epr', display_name: 'Battery EPR Audit', jurisdiction: 'Global' },
+    { profile_id: 'carbon_mrv', display_name: 'Carbon MRV Field Audit', jurisdiction: 'Global' },
+    { profile_id: 'generic_field_audit', display_name: 'Generic OSINT Field Audit', jurisdiction: 'Universal' },
+  ];
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6">
+      {/* Hero Banner */}
+      <section className="card p-6">
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+          <div>
+            <div className="font-mono text-xs uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
+              Physical &amp; Documentary Evidence Screening Engine
+            </div>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+              Verify recycling &amp; field evidence against physical constraints
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm" style={{ color: 'var(--text-muted)' }}>
+              Every finding cross-checks two independent facts: solar geometry vs EXIF clock, net mass vs
+              facility utility electricity, GPS velocity vs road physics, dihedral image history, and C2PA
+              Content Credentials.
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <button type="button" onClick={() => void startCompareAB()} className="btn-primary text-xs">
+              <ArrowLeftRight size={14} /> Compare Case A vs Case B
+            </button>
+            <button type="button" onClick={() => setScreen('capture')} className="btn-secondary text-xs">
+              Field Capture PWA
+            </button>
+          </div>
+        </div>
+      </section>
 
       {errorMsg && (
-        <div style={{
-          backgroundColor: 'var(--status-fail-bg)',
-          border: '1px solid var(--status-fail-border)',
-          color: 'var(--status-fail)',
-          padding: '12px 16px',
-          borderRadius: 'var(--radius-md)',
-          marginBottom: '24px',
-          fontSize: '14px',
-        }}>
+        <div
+          className="rounded-lg border px-4 py-3 text-xs"
+          style={{
+            backgroundColor: 'var(--status-fail-bg)',
+            borderColor: 'var(--status-fail-border)',
+            color: 'var(--status-fail)',
+          }}
+        >
           {errorMsg}
         </div>
       )}
 
-      {/* Demo Cases Tab */}
-      {activeTab === 'demo' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
-          {demoCases.map((dc) => {
-            const isCaseA = dc.key === 'caseA';
-            const isLoading = loadingKey === dc.key;
-
-            return (
-              <div
-                key={dc.key}
-                style={{
-                  backgroundColor: 'var(--bg-card)',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--radius-lg)',
-                  padding: '28px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  boxShadow: 'var(--shadow-md)',
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-                    <span className="badge" style={{
-                      backgroundColor: isCaseA ? 'rgba(239, 68, 68, 0.15)' : 'rgba(16, 185, 129, 0.15)',
-                      color: isCaseA ? '#f87171' : '#34d399',
-                    }}>
-                      {isCaseA ? 'Audit Sample A' : 'Audit Sample B'}
-                    </span>
-                    <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontFamily: 'var(--font-mono)' }}>
-                      {dc.period || 'Period'}
-                    </span>
+      {/* Demo Cases */}
+      <section className="space-y-3">
+        <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+          1. Reference Calibration Bundles (Zero-Key Offline Ready)
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {demoCases.map((c) => (
+            <div key={c.key} className="card flex flex-col justify-between p-5">
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
+                    {c.name}
+                  </h2>
+                  <span
+                    className={`badge ${c.key === 'caseA' ? 'badge-fail' : 'badge-pass'}`}
+                  >
+                    {c.key === 'caseA' ? 'Anomalies Expected' : 'Consistent Bundle'}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                  {c.blurb}
+                </p>
+                <div className="mt-4 grid grid-cols-2 gap-2 font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <div className="flex items-center gap-1.5">
+                    <Building2 size={12} /> {c.recycler || '--'}
                   </div>
-
-                  <h3 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '8px', color: '#ffffff' }}>
-                    {dc.name}
-                  </h3>
-                  <p style={{ fontSize: '14px', color: 'var(--text-muted)', marginBottom: '20px', lineHeight: 1.5 }}>
-                    {dc.blurb}
-                  </p>
-
-                  <div style={{
-                    backgroundColor: 'rgba(255, 255, 255, 0.03)',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: 'var(--radius-md)',
-                    padding: '12px',
-                    fontSize: '12px',
-                    color: 'var(--text-muted)',
-                    marginBottom: '24px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '4px',
-                  }}>
-                    <div><strong>Evidence Attached:</strong> {dc.photo_count ?? 0} site photos, {dc.slip_count ?? 0} weighbridge slips</div>
-                    <div><strong>Declared Volume:</strong> {dc.declared_bundle_t != null ? `${dc.declared_bundle_t} tonnes bundle` : 'N/A'}</div>
-                    <div><strong>Facility:</strong> {dc.recycler || 'Registered Facility'}</div>
+                  <div className="flex items-center gap-1.5">
+                    <Calendar size={12} /> {c.period || '--'}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Scale size={12} /> {c.declared_bundle_t ?? '--'} t claimed
+                  </div>
+                  <div>
+                    {c.photo_count ?? 0} photos · {c.slip_count ?? 0} slips
                   </div>
                 </div>
-
-                <button
-                  className="btn-primary"
-                  disabled={isLoading}
-                  onClick={() => handleLoadDemo(dc.key)}
-                  style={{
-                    width: '100%',
-                    padding: '12px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    backgroundColor: isCaseA ? '#2563eb' : '#059669',
-                  }}
-                >
-                  {isLoading ? 'Loading evidence...' : `Inspect ${dc.name}`}
-                </button>
               </div>
-            );
-          })}
+
+              <button
+                type="button"
+                disabled={loadingKey !== null}
+                onClick={() => void handleLoadDemo(c.key)}
+                className="btn-primary mt-5 w-full justify-center text-xs"
+              >
+                {loadingKey === c.key ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" /> Loading &amp; Analyzing…
+                  </>
+                ) : (
+                  <>
+                    <Play size={14} /> Run Forensic Screening
+                  </>
+                )}
+              </button>
+            </div>
+          ))}
         </div>
-      )}
+      </section>
 
-      {/* Custom Upload Tab */}
-      {activeTab === 'custom' && (
-        <form onSubmit={handleCustomSubmit} style={{
-          backgroundColor: 'var(--bg-card)',
-          border: '1px solid var(--border-subtle)',
-          borderRadius: 'var(--radius-lg)',
-          padding: '32px',
-        }}>
-          <h3 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '20px' }}>Claim Metadata</h3>
+      {/* Bundle ZIP Import */}
+      <section className="card p-5">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="flex items-center gap-2 text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
+              <FolderUp size={16} style={{ color: 'var(--accent)' }} />
+              2. Import Pre-Packaged Evidence Bundle (.zip)
+            </h2>
+            <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+              Supports directories containing <code className="font-mono">case.json</code> plus field JPG/PNGs and weighbridge slips.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={zipProfile}
+              onChange={(e) => setZipProfile(e.target.value)}
+              className="rounded border px-2.5 py-1.5 text-xs"
+              style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+              aria-label="Select domain profile for imported archive"
+            >
+              {profiles.map((p) => (
+                <option key={p.profile_id} value={p.profile_id}>
+                  {p.display_name} ({p.jurisdiction})
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => zipRef.current?.click()}
+              disabled={zipLoading}
+              className="btn-secondary text-xs"
+            >
+              <UploadCloud size={14} /> {zipLoading ? 'Importing…' : 'Upload .zip Archive'}
+            </button>
+            <input
+              ref={zipRef}
+              type="file"
+              accept=".zip,application/zip"
+              className="hidden"
+              onChange={handleZipImport}
+            />
+          </div>
+        </div>
+      </section>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '24px' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '13px', color: 'var(--text-muted)', marginBottom: '6px' }}>
-                Claim Reference Name
-              </label>
+      {/* Custom Case Builder */}
+      <section className="card p-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="flex items-center gap-2 text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
+              <PlusCircle size={16} style={{ color: 'var(--accent)' }} />
+              3. Custom Evidence Bundle Screening
+            </h2>
+            <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+              Upload site photographs and weighbridge slips with optional electricity meter &amp; domain profile context.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCustom((v) => !v)}
+            className="btn-secondary text-xs"
+          >
+            {showCustom ? 'Collapse Form' : 'Open Custom Form'}
+          </button>
+        </div>
+
+        {showCustom && (
+          <form onSubmit={handleCreateCustom} className="mt-5 grid grid-cols-1 gap-4 text-xs sm:grid-cols-2 lg:grid-cols-3">
+            <label className="block">
+              <span className="mb-1 block font-semibold">Case Name</span>
               <input
                 type="text"
-                value={claimName}
-                onChange={(e) => setClaimName(e.target.value)}
-                style={{ width: '100%' }}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Batch 2026-10 Inspection"
+                className="w-full rounded border px-2.5 py-1.5"
+                style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
                 required
               />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '13px', color: 'var(--text-muted)', marginBottom: '6px' }}>
-                Recycler / Facility Name
-              </label>
+            </label>
+            <label className="block">
+              <span className="mb-1 block font-semibold">Recycler / Entity Name</span>
               <input
                 type="text"
                 value={recycler}
                 onChange={(e) => setRecycler(e.target.value)}
-                style={{ width: '100%' }}
+                placeholder="Deccan Recyclers Pvt Ltd"
+                className="w-full rounded border px-2.5 py-1.5"
+                style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
                 required
               />
-            </div>
+            </label>
+            <label className="block">
+              <span className="mb-1 block font-semibold">Domain Profile</span>
+              <select
+                value={profileId}
+                onChange={(e) => setProfileId(e.target.value)}
+                className="w-full rounded border px-2.5 py-1.5"
+                style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
+              >
+                {profiles.map((p) => (
+                  <option key={p.profile_id} value={p.profile_id}>
+                    {p.display_name} ({p.jurisdiction})
+                  </option>
+                ))}
+              </select>
+            </label>
 
-            <div>
-              <label style={{ display: 'block', fontSize: '13px', color: 'var(--text-muted)', marginBottom: '6px' }}>
-                Plant Latitude
-              </label>
-              <input
-                type="text"
-                value={plantLat}
-                onChange={(e) => setPlantLat(e.target.value)}
-                style={{ width: '100%' }}
-                required
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '13px', color: 'var(--text-muted)', marginBottom: '6px' }}>
-                Plant Longitude
-              </label>
-              <input
-                type="text"
-                value={plantLon}
-                onChange={(e) => setPlantLon(e.target.value)}
-                style={{ width: '100%' }}
-                required
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '13px', color: 'var(--text-muted)', marginBottom: '6px' }}>
-                Authorised Capacity (t/month)
-              </label>
+            <label className="block">
+              <span className="mb-1 block font-semibold">Plant Latitude</span>
               <input
                 type="number"
-                step="0.1"
-                value={capacityMonthly}
-                onChange={(e) => setCapacityMonthly(e.target.value)}
-                style={{ width: '100%' }}
-                required
+                step="0.0001"
+                value={lat}
+                onChange={(e) => setLat(e.target.value)}
+                className="w-full rounded border px-2.5 py-1.5 font-mono"
+                style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
               />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '13px', color: 'var(--text-muted)', marginBottom: '6px' }}>
-                Claimed Monthly Volume (t)
-              </label>
+            </label>
+            <label className="block">
+              <span className="mb-1 block font-semibold">Plant Longitude</span>
               <input
                 type="number"
-                step="0.1"
-                value={claimedMonthly}
-                onChange={(e) => setClaimedMonthly(e.target.value)}
-                style={{ width: '100%' }}
-                required
+                step="0.0001"
+                value={lon}
+                onChange={(e) => setLon(e.target.value)}
+                className="w-full rounded border px-2.5 py-1.5 font-mono"
+                style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
               />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '13px', color: 'var(--text-muted)', marginBottom: '6px' }}>
-                Claimed Bundle Volume (t)
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                value={claimedBundle}
-                onChange={(e) => setClaimedBundle(e.target.value)}
-                style={{ width: '100%' }}
-                required
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '13px', color: 'var(--text-muted)', marginBottom: '6px' }}>
-                Claim Period (YYYY-MM)
-              </label>
+            </label>
+            <label className="block">
+              <span className="mb-1 block font-semibold">Period (YYYY-MM)</span>
               <input
                 type="text"
                 value={period}
                 onChange={(e) => setPeriod(e.target.value)}
-                style={{ width: '100%' }}
-                required
+                className="w-full rounded border px-2.5 py-1.5 font-mono"
+                style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
               />
-            </div>
-          </div>
+            </label>
 
-          <h3 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Evidence Attachments</h3>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '32px' }}>
-            <div style={{
-              border: '2px dashed var(--border-subtle)',
-              borderRadius: 'var(--radius-md)',
-              padding: '20px',
-              textAlign: 'center',
-            }}>
-              <Camera size={32} style={{ color: 'var(--text-dim)', marginBottom: '8px' }} />
-              <div style={{ fontSize: '14px', fontWeight: 600, marginBottom: '4px' }}>Site & Vehicle Photos</div>
-              <p style={{ fontSize: '12px', color: 'var(--text-dim)', marginBottom: '12px' }}>JPEG or PNG with original EXIF</p>
+            <label className="block">
+              <span className="mb-1 block font-semibold">Permitted Capacity (t/mo)</span>
               <input
-                type="file"
-                multiple
-                accept="image/jpeg,image/png"
-                onChange={(e) => e.target.files && setPhotos(Array.from(e.target.files))}
+                type="number"
+                step="0.1"
+                value={capT}
+                onChange={(e) => setCapT(e.target.value)}
+                className="w-full rounded border px-2.5 py-1.5 font-mono"
+                style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
               />
-              {photos.length > 0 && (
-                <div style={{ marginTop: '8px', fontSize: '12px', color: '#60a5fa' }}>
-                  {photos.length} photo(s) selected
-                </div>
-              )}
-            </div>
-
-            <div style={{
-              border: '2px dashed var(--border-subtle)',
-              borderRadius: 'var(--radius-md)',
-              padding: '20px',
-              textAlign: 'center',
-            }}>
-              <FileText size={32} style={{ color: 'var(--text-dim)', marginBottom: '8px' }} />
-              <div style={{ fontSize: '14px', fontWeight: 600, marginBottom: '4px' }}>Weighbridge Slips</div>
-              <p style={{ fontSize: '12px', color: 'var(--text-dim)', marginBottom: '12px' }}>Printed weight receipts</p>
+            </label>
+            <label className="block">
+              <span className="mb-1 block font-semibold">Claimed Monthly Tonnage (t)</span>
               <input
-                type="file"
-                multiple
-                accept="image/jpeg,image/png"
-                onChange={(e) => e.target.files && setSlips(Array.from(e.target.files))}
+                type="number"
+                step="0.1"
+                value={claimedMonT}
+                onChange={(e) => setClaimedMonT(e.target.value)}
+                className="w-full rounded border px-2.5 py-1.5 font-mono"
+                style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
               />
-              {slips.length > 0 && (
-                <div style={{ marginTop: '8px', fontSize: '12px', color: '#60a5fa' }}>
-                  {slips.length} slip(s) selected
-                </div>
-              )}
-            </div>
-          </div>
+            </label>
+            <label className="block">
+              <span className="mb-1 block font-semibold">Claimed Bundle Tonnage (t)</span>
+              <input
+                type="number"
+                step="0.1"
+                value={claimedBundleT}
+                onChange={(e) => setClaimedBundleT(e.target.value)}
+                className="w-full rounded border px-2.5 py-1.5 font-mono"
+                style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
+              />
+            </label>
 
-          <button
-            type="submit"
-            className="btn-primary"
-            disabled={customUploading}
-            style={{ width: '100%', padding: '14px', fontSize: '15px' }}
-          >
-            {customUploading ? 'Creating and uploading...' : 'Submit Evidence and Start Pre-Audit'}
-          </button>
-        </form>
-      )}
+            <label className="block">
+              <span className="mb-1 block font-semibold">Monthly Electricity (kWh, optional)</span>
+              <input
+                type="number"
+                step="1"
+                value={electricityKwh}
+                onChange={(e) => setElectricityKwh(e.target.value)}
+                placeholder="e.g. 6800"
+                className="w-full rounded border px-2.5 py-1.5 font-mono"
+                style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block font-semibold">Processing Method</span>
+              <select
+                value={processType}
+                onChange={(e) => setProcessType(e.target.value)}
+                className="w-full rounded border px-2.5 py-1.5"
+                style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
+              >
+                <option value="unspecified">Unspecified</option>
+                <option value="manual_dismantling">Manual Dismantling</option>
+                <option value="mechanical_shredding">Mechanical Shredding</option>
+                <option value="pcb_recovery">PCB Recovery</option>
+                <option value="plastic_extrusion">Plastic Extrusion</option>
+              </select>
+            </label>
+
+            <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block rounded-lg border p-3" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-inset)' }}>
+                <span className="mb-1 block font-semibold">Site Photos (.jpg / .png)</span>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/*"
+                  onChange={(e) => setPhotos(Array.from(e.target.files || []))}
+                  className="w-full text-xs"
+                />
+              </label>
+              <label className="block rounded-lg border p-3" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-inset)' }}>
+                <span className="mb-1 block font-semibold">Weighbridge Slips (.jpg / .png)</span>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/*"
+                  onChange={(e) => setSlips(Array.from(e.target.files || []))}
+                  className="w-full text-xs"
+                />
+              </label>
+            </div>
+
+            <div className="sm:col-span-2 lg:col-span-3 flex justify-end">
+              <button type="submit" disabled={submitting} className="btn-primary text-xs">
+                {submitting ? 'Creating & Running Audit…' : 'Submit & Run Forensic Audit'}
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
     </div>
   );
 };

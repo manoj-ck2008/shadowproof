@@ -1,4 +1,13 @@
-import { AppConfig, Case, CaseReport, DemoCaseMeta, Evidence, HealthStatus } from './types';
+import {
+  AppConfig,
+  CaliperResult,
+  Case,
+  CaseListItem,
+  CaseReport,
+  DemoCaseMeta,
+  Evidence,
+  HealthStatus,
+} from './types';
 
 export async function fetchHealth(): Promise<HealthStatus> {
   const res = await fetch('/api/health');
@@ -25,6 +34,12 @@ export async function loadDemoCase(key: string): Promise<string> {
   return data.case_id;
 }
 
+export async function fetchCasesList(): Promise<CaseListItem[]> {
+  const res = await fetch('/api/cases');
+  if (!res.ok) throw new Error('Failed to list evaluated cases');
+  return res.json();
+}
+
 export async function createCase(payload: {
   name: string;
   recycler: string;
@@ -34,6 +49,9 @@ export async function createCase(payload: {
   claimed_monthly_t: number;
   claimed_bundle_t: number;
   period: string;
+  profile_id?: string;
+  monthly_electricity_kwh?: number | null;
+  process_type?: string;
 }): Promise<Case> {
   const res = await fetch('/api/cases', {
     method: 'POST',
@@ -65,12 +83,90 @@ export async function uploadEvidence(
   return res.json();
 }
 
+export async function importCaseZip(
+  file: File,
+  profileId: string = 'ewaste_cpcb_in'
+): Promise<{ case_id: string; evidence_count: number }> {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('profile_id', profileId);
+  const res = await fetch('/api/cases/import-zip', {
+    method: 'POST',
+    body: formData,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to import evidence bundle');
+  }
+  return res.json();
+}
+
 export async function fetchCaseReport(caseId: string): Promise<CaseReport> {
   const res = await fetch(`/api/cases/${caseId}/report`);
   if (!res.ok) throw new Error('Failed to fetch case report');
   return res.json();
 }
 
+export async function submitAuditorOverride(
+  caseId: string,
+  evidenceId: string,
+  payload: {
+    check_id: string;
+    auditor_name: string;
+    auditor_id?: string;
+    observed: Record<string, any>;
+    rationale: string;
+  }
+): Promise<CaseReport> {
+  const res = await fetch(`/api/cases/${caseId}/evidence/${evidenceId}/override`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to submit auditor override');
+  }
+  return res.json();
+}
+
+export async function evaluateShadowCaliper(payload: {
+  base_xy: [number, number];
+  top_xy: [number, number];
+  tip_xy: [number, number];
+  sun_curve: number[][];
+  uncertainty_deg?: number;
+  claimed_elev_deg?: number | null;
+}): Promise<CaliperResult> {
+  const res = await fetch('/api/tools/shadow-caliper', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error('Failed to evaluate shadow caliper geometry');
+  return res.json();
+}
+
 export function getThumbnailUrl(caseId: string, evidenceId: string): string {
   return `/api/cases/${caseId}/thumb/${evidenceId}`;
+}
+
+export function getEvidenceFileUrl(caseId: string, evidenceId: string): string {
+  return `/api/cases/${caseId}/evidence/${evidenceId}/file`;
+}
+
+export function getEvidenceElaUrl(caseId: string, evidenceId: string): string {
+  return `/api/cases/${caseId}/evidence/${evidenceId}/ela`;
+}
+
+export function getDemoPoolImageUrl(evidenceId: string): string {
+  return `/api/demo/pool/${encodeURIComponent(evidenceId)}`;
+}
+
+export function getPdfDownloadUrl(caseId: string): string {
+  return `/api/cases/${caseId}/report.pdf`;
+}
+
+export function getBundleDownloadUrl(caseId: string): string {
+  return `/api/cases/${caseId}/report.spbundle.zip`;
 }

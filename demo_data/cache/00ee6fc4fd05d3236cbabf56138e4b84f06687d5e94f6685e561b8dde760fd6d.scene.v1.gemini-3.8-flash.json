@@ -1,0 +1,18 @@
+{
+  "sha256": "00ee6fc4fd05d3236cbabf56138e4b84f06687d5e94f6685e561b8dde760fd6d",
+  "task": "scene",
+  "prompt_version": "v1",
+  "model": "gemini-3.8-flash",
+  "data": {
+    "time_of_day": "daylight",
+    "sky_visible": true,
+    "hard_shadows_visible": true,
+    "artificial_lighting": false,
+    "vehicles_visible": 1,
+    "truck_state": "loaded",
+    "visible_text": [],
+    "confidence": 0.94,
+    "notes": "Bright high-noon daylight scene with pronounced hard-edged cast shadows across the yard."
+  },
+  "created_at": "2026-12-01T20:04:05.630852+00:00"
+}

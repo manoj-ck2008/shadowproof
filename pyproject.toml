@@ -52,13 +52,13 @@ dependencies = [
 
 [project.optional-dependencies]
 gemini = ["google-genai>=1.0.0,<2.0.0"]
-provenance = ["c2pa-python>=0.38.0,<0.39.0"]
+provenance = ["c2pa-python>=0.38.0,<1.0.0"]
 signing = ["pyHanko>=0.25.0,<1.0.0"]
 ocr = ["rapidocr>=3.0.0,<4.0.0", "onnxruntime>=1.18.0,<2.0.0"]
 mcp = ["mcp>=2.0.0,<3.0.0"]
 all = [
   "google-genai>=1.0.0,<2.0.0",
-  "c2pa-python>=0.38.0,<0.39.0",
+  "c2pa-python>=0.38.0,<1.0.0",
   "pyHanko>=0.25.0,<1.0.0",
   "rapidocr>=3.0.0,<4.0.0",
   "onnxruntime>=1.18.0,<2.0.0",

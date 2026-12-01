@@ -1,0 +1,158 @@
+import React, { useState } from 'react';
+import { Columns2, FlipHorizontal2, SlidersHorizontal } from 'lucide-react';
+import { getDemoPoolImageUrl, getEvidenceFileUrl } from '../../api';
+import { BitDiffMatrix } from './BitDiffMatrix';
+
+interface MirrorStudioProps {
+  caseId: string;
+  pair: Record<string, any>;
+}
+
+export const MirrorStudio: React.FC<MirrorStudioProps> = ({ caseId, pair }) => {
+  const [sliderPct, setSliderPct] = useState(50);
+  const [mode, setMode] = useState<'curtain' | 'side_by_side'>('curtain');
+  const [flipPreview, setFlipPreview] = useState(Boolean(pair?.mirrored));
+
+  const leftEvId = String(pair?.a || '');
+  const rightRaw = String(pair?.b || '');
+  const isPrior = pair?.kind === 'prior_claim' || rightRaw.includes(':');
+  const rightEvId = rightRaw.includes(':') ? rightRaw.split(':')[1] : rightRaw;
+
+  const leftUrl = getEvidenceFileUrl(caseId, leftEvId);
+  const rightUrl = isPrior
+    ? getDemoPoolImageUrl(rightEvId)
+    : getEvidenceFileUrl(caseId, rightEvId);
+
+  return (
+    <div
+      className="mt-3 rounded-lg border p-3"
+      style={{
+        backgroundColor: 'var(--bg-inset)',
+        borderColor: 'var(--border-subtle)',
+      }}
+    >
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+            Mirror Comparison Studio ({leftEvId} vs {rightRaw})
+          </div>
+          <div className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            Dihedral match: {pair?.transform || 'identical'} · pHash distance {pair?.distance ?? '--'} bits
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setMode(mode === 'curtain' ? 'side_by_side' : 'curtain')}
+            className="btn-secondary text-[11px]"
+            style={{ padding: '4px 8px' }}
+          >
+            {mode === 'curtain' ? <Columns2 size={12} /> : <SlidersHorizontal size={12} />}
+            {mode === 'curtain' ? 'Side-by-Side' : 'Curtain'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setFlipPreview((v) => !v)}
+            className="btn-secondary text-[11px]"
+            style={{ padding: '4px 8px' }}
+          >
+            <FlipHorizontal2 size={12} /> {flipPreview ? 'Unflip Reference' : 'Mirror Reference'}
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_195px]">
+        <div>
+          {mode === 'curtain' ? (
+            <div
+              className="relative h-56 w-full overflow-hidden rounded-lg border select-none"
+              style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-card)' }}
+            >
+              <img
+                src={rightUrl}
+                alt={`Reference evidence ${rightRaw}`}
+                className="h-full w-full object-cover"
+                style={{ transform: flipPreview ? 'scaleX(-1)' : undefined }}
+              />
+              <div
+                className="absolute inset-0 overflow-hidden"
+                style={{ clipPath: `inset(0 ${100 - sliderPct}% 0 0)` }}
+              >
+                <img
+                  src={leftUrl}
+                  alt={`Current claim evidence ${leftEvId}`}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+              <div
+                className="pointer-events-none absolute inset-y-0 w-0.5"
+                style={{ left: `${sliderPct}%`, backgroundColor: 'var(--accent)' }}
+              />
+              <div
+                className="absolute left-2 top-2 rounded px-1.5 py-0.5 font-mono text-[10px]"
+                style={{ backgroundColor: 'rgba(9,13,22,0.75)', color: '#F8FAFC' }}
+              >
+                Current: {leftEvId}
+              </div>
+              <div
+                className="absolute right-2 top-2 rounded px-1.5 py-0.5 font-mono text-[10px]"
+                style={{ backgroundColor: 'rgba(9,13,22,0.75)', color: '#F8FAFC' }}
+              >
+                Match: {rightEvId} {flipPreview ? '(flipped)' : ''}
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <div className="overflow-hidden rounded border" style={{ borderColor: 'var(--border-subtle)' }}>
+                <img src={leftUrl} alt={leftEvId} className="h-44 w-full object-cover" />
+                <div className="px-2 py-1 font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Current: {leftEvId}
+                </div>
+              </div>
+              <div className="overflow-hidden rounded border" style={{ borderColor: 'var(--border-subtle)' }}>
+                <img
+                  src={rightUrl}
+                  alt={rightRaw}
+                  className="h-44 w-full object-cover"
+                  style={{ transform: flipPreview ? 'scaleX(-1)' : undefined }}
+                />
+                <div className="px-2 py-1 font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Match: {rightEvId} {flipPreview ? '(mirrored)' : ''}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {mode === 'curtain' && (
+            <div className="mt-2 flex items-center gap-2">
+              <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                Split
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={sliderPct}
+                onChange={(e) => setSliderPct(Number(e.target.value))}
+                aria-label="Mirror comparison split percentage"
+                className="w-full accent-blue-500"
+              />
+              <span className="w-9 text-right font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                {sliderPct}%
+              </span>
+            </div>
+          )}
+        </div>
+
+        <BitDiffMatrix
+          bitDiffHex={pair?.bit_diff_hex}
+          distance={pair?.distance}
+          dhashDistance={pair?.dhash_distance}
+          transform={pair?.transform}
+          orbInliers={pair?.orb?.inliers}
+        />
+      </div>
+    </div>
+  );
+};

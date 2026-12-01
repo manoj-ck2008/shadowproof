@@ -1,16 +1,27 @@
 /**
- * Domain types matching backend models exactly.
+ * Domain types matching SHADOWPROOF v2.0 backend models.
  */
 
 export type CheckId =
   | 'metadata'
   | 'editing'
   | 'sun_scene'
+  | 'weather_scene'
   | 'duplicate'
   | 'geo'
   | 'slip_math'
   | 'tonnage_match'
-  | 'capacity';
+  | 'capacity'
+  | 'energy_balance'
+  | 'continuity'
+  | 'provenance';
+
+export type QuestionGroup =
+  | 'light'
+  | 'numbers'
+  | 'images'
+  | 'places_times'
+  | 'provenance';
 
 export type Status = 'pass' | 'warn' | 'fail' | 'info';
 
@@ -20,29 +31,40 @@ export type Source =
   | 'ai_cached'
   | 'heuristic'
   | 'sidecar'
-  | 'offline_unavailable';
+  | 'offline_unavailable'
+  | 'ocr_local'
+  | 'human_override';
 
 export interface Case {
-  id: str;
-  name: str;
-  recycler: str;
+  id: string;
+  name: string;
+  recycler: string;
   plant_lat: number;
   plant_lon: number;
   capacity_t_per_month: number;
   claimed_monthly_t: number;
   claimed_bundle_t: number;
-  period: str;
+  period: string;
+  profile_id?: string;
+  plant_polygon_geojson?: Record<string, any> | null;
+  monthly_electricity_kwh?: number | null;
+  process_type?:
+    | 'manual_dismantling'
+    | 'mechanical_shredding'
+    | 'pcb_recovery'
+    | 'plastic_extrusion'
+    | 'unspecified';
+  timezone_iana?: string | null;
   synthetic: boolean;
   origin: 'demo' | 'user';
   demo_key?: string | null;
   created_at: string;
 }
 
-type str = string;
-
 export interface ExifInfo {
   taken_local?: string | null;
   tz_assumed: boolean;
+  tz_iana?: string | null;
   lat?: number | null;
   lon?: number | null;
   software?: string | null;
@@ -73,9 +95,12 @@ export interface Evidence {
   sha256: string;
   phash?: string | null;
   phash_mirror?: string | null;
+  dihedral_hashes?: string[] | null;
+  dhash?: string | null;
   exif?: ExifInfo | null;
   slip?: SlipFields | null;
   slip_source?: Source | null;
+  c2pa?: Record<string, any> | null;
 }
 
 export interface Step {
@@ -85,8 +110,8 @@ export interface Step {
 }
 
 export interface CheckResult {
-  id: CheckId;
-  question: 'light' | 'numbers' | 'images' | 'places_times';
+  id: string;
+  question: QuestionGroup;
   scope: 'item' | 'case';
   evidence_ids: string[];
   status: Status;
@@ -98,12 +123,20 @@ export interface CheckResult {
   threshold_note?: string | null;
 }
 
+export interface SignatureEnvelope {
+  algorithm: string;
+  canon_version: string;
+  key_fingerprint: string;
+  signed_at: string;
+  value_b64: string;
+}
+
 export interface CaseReport {
   case: Case;
   evidence: Evidence[];
   results: CheckResult[];
   material_inconsistencies: number;
-  material_checks: CheckId[];
+  material_checks: string[];
   warnings: number;
   band: 'LOW' | 'REVIEW' | 'HIGH';
   band_label: string;
@@ -111,6 +144,17 @@ export interface CaseReport {
   thresholds: Record<string, any>;
   generated_at: string;
   elapsed_ms: number;
+  report_hash: string;
+  canon_version?: string | null;
+  signature?: SignatureEnvelope | null;
+}
+
+export interface CaseListItem {
+  case: Case;
+  band: 'LOW' | 'REVIEW' | 'HIGH';
+  band_label: string;
+  material_inconsistencies: number;
+  warnings: number;
   report_hash: string;
 }
 
@@ -127,20 +171,40 @@ export interface DemoCaseMeta {
   plant_lon?: number;
 }
 
+export interface ProfileSummary {
+  profile_id: string;
+  display_name: string;
+  jurisdiction: string;
+  default_timezone: string;
+  weather_enabled: boolean;
+  enabled_checks: string[];
+}
+
 export interface AppConfig {
   version: string;
   screening_note: string;
   weights_note: string;
   weights: Record<string, number>;
+  profiles?: ProfileSummary[];
 }
 
 export interface HealthStatus {
   ok: boolean;
   ai: 'ready' | 'offline' | 'no_key';
+  provider?: string;
   model: string;
   fallback_model: string;
   offline_mode: boolean;
   cache_entries: number;
   demo_cache_complete: boolean;
   missing_demo_cache?: string[];
+}
+
+export interface CaliperResult {
+  valid: boolean;
+  status: string;
+  elev_raw_deg: number | null;
+  elev_band_deg: [number, number] | null;
+  compatible_windows: string[];
+  note: string;
 }
