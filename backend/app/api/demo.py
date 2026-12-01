@@ -1,5 +1,6 @@
 """Demo data endpoints for browsing and instantiating demo audit cases."""
 
+import json
 from pathlib import Path
 from fastapi import APIRouter, HTTPException
 import yaml
@@ -21,8 +22,33 @@ async def get_demo_cases():
     with open(manifest_file, "r", encoding="utf-8") as f:
         data = yaml.safe_load(f) or {}
 
-    # Case A and Case B only
-    cases = [c for c in data.get("cases", []) if c.get("key") in ("caseA", "caseB")]
+    cases = []
+    for entry in data.get("cases", []):
+        key = entry.get("key")
+        if key not in ("caseA", "caseB"):
+            continue
+        item = dict(entry)
+        case_dir = ROOT_DIR / "demo_data" / key
+        case_json = case_dir / "case.json"
+        if case_json.exists():
+            with open(case_json, "r", encoding="utf-8") as cf:
+                c_meta = json.load(cf)
+            item["recycler"] = c_meta.get("recycler")
+            item["period"] = c_meta.get("period")
+            item["declared_bundle_t"] = c_meta.get("claimed_bundle_t")
+            item["plant_lat"] = c_meta.get("plant_lat")
+            item["plant_lon"] = c_meta.get("plant_lon")
+        media_files = [
+            p for p in case_dir.glob("*.*")
+            if p.suffix.lower() in (".jpg", ".jpeg", ".png")
+        ]
+        item["photo_count"] = sum(
+            1 for p in media_files if p.name[0].upper() in ("P", "A", "B", "C")
+        )
+        item["slip_count"] = sum(
+            1 for p in media_files if p.name[0].upper() not in ("P", "A", "B", "C")
+        )
+        cases.append(item)
     return cases
 
 

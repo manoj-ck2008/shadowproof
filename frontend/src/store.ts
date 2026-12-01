@@ -1,12 +1,22 @@
 import { create } from 'zustand';
-import { Case, CaseReport, CheckResult, Evidence, HealthStatus } from './types';
-import { fetchHealth } from './api';
+import { AppConfig, Case, CaseReport, CheckResult, Evidence, HealthStatus } from './types';
+import { fetchConfig, fetchHealth } from './api';
 
 export type Screen = 'picker' | 'results' | 'report';
+
+let activeEventSource: EventSource | null = null;
+
+function closeActiveStream() {
+  if (activeEventSource) {
+    activeEventSource.close();
+    activeEventSource = null;
+  }
+}
 
 interface AppState {
   screen: Screen;
   health: HealthStatus | null;
+  config: AppConfig | null;
   activeCaseId: string | null;
   activeCase: Case | null;
   evidence: Evidence[];
@@ -26,6 +36,7 @@ interface AppState {
 export const useAppStore = create<AppState>((set, get) => ({
   screen: 'picker',
   health: null,
+  config: null,
   activeCaseId: null,
   activeCase: null,
   evidence: [],
@@ -38,8 +49,11 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   loadHealth: async () => {
     try {
-      const h = await fetchHealth();
-      set({ health: h });
+      const [h, cfg] = await Promise.all([
+        fetchHealth(),
+        fetchConfig().catch(() => null),
+      ]);
+      set({ health: h, config: cfg });
     } catch {
       // Ignore initial health check error
     }
@@ -47,7 +61,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setActiveCaseId: (caseId) => set({ activeCaseId: caseId }),
 
-  resetToPicker: () =>
+  resetToPicker: () => {
+    closeActiveStream();
     set({
       screen: 'picker',
       activeCaseId: null,
@@ -57,9 +72,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       report: null,
       streamState: 'idle',
       errorMessage: null,
-    }),
+    });
+  },
 
   startAnalysis: (caseId: string) => {
+    closeActiveStream();
     set({
       screen: 'results',
       activeCaseId: caseId,
@@ -70,12 +87,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
 
     const eventSource = new EventSource(`/api/cases/${caseId}/analyze/stream`);
+    activeEventSource = eventSource;
 
     eventSource.addEventListener('start', () => {
       // Stream started
     });
 
     eventSource.addEventListener('check', (e) => {
+      if (activeEventSource !== eventSource) return;
       try {
         const payload = JSON.parse(e.data);
         const incomingResults: CheckResult[] = payload.results || [];
@@ -92,6 +111,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
 
     eventSource.addEventListener('done', (e) => {
+      if (activeEventSource !== eventSource) return;
       try {
         const reportData: CaseReport = JSON.parse(e.data);
         set({
@@ -104,11 +124,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       } catch (err) {
         console.error('Failed to parse done event', err);
       } finally {
-        eventSource.close();
+        closeActiveStream();
       }
     });
 
     eventSource.addEventListener('error', (e) => {
+      if (activeEventSource !== eventSource) return;
       let errMsg = 'Connection closed or analysis error occurred';
       try {
         // SSE error event data if provided
@@ -120,7 +141,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (get().streamState !== 'done') {
         set({ streamState: 'error', errorMessage: errMsg });
       }
-      eventSource.close();
+      closeActiveStream();
     });
   },
 }));

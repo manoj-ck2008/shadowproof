@@ -5,7 +5,7 @@ import { FindingCard } from '../components/FindingCard';
 import { AlertCircle, ChevronDown, ChevronUp, FileText, ArrowDown, Sparkles } from 'lucide-react';
 
 export const ResultsScreen: React.FC = () => {
-  const { report, results, activeCase, activeCaseId, evidence, streamState, setScreen } = useAppStore();
+  const { report, results, activeCase, activeCaseId, evidence, streamState, setScreen, config } = useAppStore();
   const [showWeights, setShowWeights] = useState(false);
   const derivationRef = useRef<HTMLDivElement>(null);
 
@@ -15,23 +15,15 @@ export const ResultsScreen: React.FC = () => {
 
   // Derive material checks from live results if report is still streaming
   const failingCheckIds = Array.from(new Set(results.filter((r) => r.status === 'fail').map((r) => r.id)));
+  const distinctCheckCount = new Set(results.map((r) => r.id)).size;
   const materialCount = report ? report.material_inconsistencies : failingCheckIds.length;
   const bandLabel = report ? report.band_label : (materialCount >= 2 ? 'Priority review' : (materialCount === 1 ? 'Review recommended' : 'Analyzing claim...'));
 
   // Group failing rows
   const failingResults = results.filter((r) => r.status === 'fail');
 
-  // Compute triage score using screening weights
-  const weights: Record<string, number> = {
-    sun_scene: 30,
-    duplicate: 25,
-    slip_math: 25,
-    geo: 20,
-    tonnage_match: 15,
-    capacity: 10,
-    metadata: 5,
-    editing: 5,
-  };
+  // Compute triage score using screening weights from /api/config
+  const weights: Record<string, number> = config?.weights || {};
 
   let triageScore = 0;
   failingCheckIds.forEach((id) => {
@@ -157,12 +149,13 @@ export const ResultsScreen: React.FC = () => {
       {/* 3. Finding Cards */}
       <div ref={derivationRef} style={{ marginBottom: '32px' }}>
         <h3 style={{ fontSize: '18px', fontWeight: 600, color: '#ffffff', marginBottom: '20px' }}>
-          Detailed Finding Derivations ({results.length} checks executed)
+          Detailed Finding Derivations ({distinctCheckCount} check families, {results.length} evaluations)
         </h3>
         {results.map((r, index) => (
           <FindingCard
             key={`${r.id}-${index}`}
             result={r}
+            caseMeta={activeCase}
           />
         ))}
       </div>

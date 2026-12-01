@@ -115,3 +115,27 @@ def test_sun_scene_hero_fail_wording():
     assert "sun_curve" in res.data
     assert len(res.data["sun_curve"]) == 144
     assert res.data["capture_elev"] < -6.0
+
+
+def test_sun_scene_unclear_stays_info():
+    dt_day = datetime(2026, 9, 12, 12, 0, tzinfo=IST)
+    ev = Evidence(
+        id="U1",
+        case_id="case_unclear",
+        kind="photo",
+        filename="U1.jpg",
+        sha256="unclear_sha",
+        exif=ExifInfo(taken_local=dt_day, tz_assumed=False, lat=13.0287, lon=77.5199),
+    )
+    obs = MockSceneObs(time_of_day="unclear", confidence=0.3)
+    results = check_sun_scene(
+        evidence=ev,
+        scene_obs=obs,
+        scene_source="ai_live",
+        plant_lat=13.0287,
+        plant_lon=77.5199,
+        thresholds=SunThresholds(),
+    )
+    assert len(results) == 1
+    assert results[0].status == "info"
+    assert "unclear" in results[0].title.lower()

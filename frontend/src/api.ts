@@ -1,8 +1,14 @@
-import { Case, CaseReport, DemoCaseMeta, Evidence, HealthStatus } from './types';
+import { AppConfig, Case, CaseReport, DemoCaseMeta, Evidence, HealthStatus } from './types';
 
 export async function fetchHealth(): Promise<HealthStatus> {
   const res = await fetch('/api/health');
   if (!res.ok) throw new Error('Health check failed');
+  return res.json();
+}
+
+export async function fetchConfig(): Promise<AppConfig> {
+  const res = await fetch('/api/config');
+  if (!res.ok) throw new Error('Config fetch failed');
   return res.json();
 }
 

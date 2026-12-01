@@ -21,7 +21,7 @@ def check_slip_math(
     source_tag = tag_for_source(source)
 
     if not slip.legible or slip.gross_kg is None or slip.tare_kg is None or slip.net_kg is None:
-        ai_offline = source == "deterministic"
+        ai_offline = source in ("deterministic", "offline_unavailable")
         reason = "could not read slip (AI offline)" if ai_offline else "slip not legible or fields missing"
         return [
             CheckResult(

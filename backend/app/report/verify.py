@@ -2,6 +2,7 @@
 
 import copy
 import hashlib
+import html
 import json
 from typing import Any
 
@@ -72,12 +73,19 @@ def render_verify_html(
             "The document contents may have been modified or corrupted."
         )
 
+    safe_report_hash = html.escape(str(report_hash), quote=True)
+    safe_case_id = html.escape(str(case_id), quote=True)
+    safe_generated_at = html.escape(str(generated_at), quote=True)
+    safe_band = html.escape(str(band), quote=True)
+    safe_status_label = html.escape(str(status_label), quote=True)
+    safe_title_hash = html.escape(str(report_hash)[:12], quote=True)
+
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SHADOWPROOF Verification - {report_hash[:12]}</title>
+  <title>SHADOWPROOF Verification - {safe_title_hash}</title>
   <style>
     body {{
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -161,24 +169,24 @@ def render_verify_html(
     </div>
     
     <div>
-      <div class="badge">{status_label}</div>
+      <div class="badge">{safe_status_label}</div>
     </div>
 
     <div class="info-row">
       <span class="label">Case ID:</span>
-      <span class="val">{case_id}</span>
+      <span class="val">{safe_case_id}</span>
     </div>
     <div class="info-row">
       <span class="label">Audit Status:</span>
-      <span class="val">{band} ({mat_count} material inconsistencies)</span>
+      <span class="val">{safe_band} ({mat_count} material inconsistencies)</span>
     </div>
     <div class="info-row">
       <span class="label">Generated At:</span>
-      <span class="val">{generated_at}</span>
+      <span class="val">{safe_generated_at}</span>
     </div>
     <div class="info-row">
       <span class="label">Report SHA-256:</span>
-      <span class="val">{report_hash}</span>
+      <span class="val">{safe_report_hash}</span>
     </div>
 
     <div class="desc">

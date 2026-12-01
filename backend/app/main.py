@@ -1,6 +1,7 @@
 """FastAPI main application entrypoint."""
 
 import logging
+import os
 from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -42,11 +43,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS middleware for development flexibility
+# CORS middleware configured via CORS_ORIGINS env var
+raw_cors = os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000")
+cors_origins = [o.strip() for o in raw_cors.split(",") if o.strip()]
+allow_creds = "*" not in cors_origins
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=cors_origins,
+    allow_credentials=allow_creds,
     allow_methods=["*"],
     allow_headers=["*"],
 )

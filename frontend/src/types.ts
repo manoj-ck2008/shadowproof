@@ -14,7 +14,13 @@ export type CheckId =
 
 export type Status = 'pass' | 'warn' | 'fail' | 'info';
 
-export type Source = 'deterministic' | 'ai_live' | 'ai_cached' | 'heuristic' | 'sidecar';
+export type Source =
+  | 'deterministic'
+  | 'ai_live'
+  | 'ai_cached'
+  | 'heuristic'
+  | 'sidecar'
+  | 'offline_unavailable';
 
 export interface Case {
   id: str;
@@ -112,6 +118,20 @@ export interface DemoCaseMeta {
   key: string;
   name: string;
   blurb: string;
+  recycler?: string;
+  period?: string;
+  declared_bundle_t?: number;
+  photo_count?: number;
+  slip_count?: number;
+  plant_lat?: number;
+  plant_lon?: number;
+}
+
+export interface AppConfig {
+  version: string;
+  screening_note: string;
+  weights_note: string;
+  weights: Record<string, number>;
 }
 
 export interface HealthStatus {

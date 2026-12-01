@@ -155,7 +155,7 @@ export const CasePickerScreen: React.FC = () => {
                       {isCaseA ? 'Audit Sample A' : 'Audit Sample B'}
                     </span>
                     <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontFamily: 'var(--font-mono)' }}>
-                      September 2026
+                      {dc.period || 'Period'}
                     </span>
                   </div>
 
@@ -178,9 +178,9 @@ export const CasePickerScreen: React.FC = () => {
                     flexDirection: 'column',
                     gap: '4px',
                   }}>
-                    <div><strong>Evidence Attached:</strong> 3 site photos, 2 weighbridge slips</div>
-                    <div><strong>Declared Volume:</strong> {isCaseA ? '15.1 tonnes bundle' : '17.5 tonnes bundle'}</div>
-                    <div><strong>Facility:</strong> Bengaluru Recycling Yard</div>
+                    <div><strong>Evidence Attached:</strong> {dc.photo_count ?? 0} site photos, {dc.slip_count ?? 0} weighbridge slips</div>
+                    <div><strong>Declared Volume:</strong> {dc.declared_bundle_t != null ? `${dc.declared_bundle_t} tonnes bundle` : 'N/A'}</div>
+                    <div><strong>Facility:</strong> {dc.recycler || 'Registered Facility'}</div>
                   </div>
                 </div>
 

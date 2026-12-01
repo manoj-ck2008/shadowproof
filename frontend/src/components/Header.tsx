@@ -27,7 +27,7 @@ export const Header: React.FC = () => {
     return (
       <span className="badge" style={{ backgroundColor: 'rgba(168, 85, 247, 0.15)', color: '#c084fc' }}>
         <Sparkles size={13} />
-        Gemini 3.8 Flash
+        {health.model}
       </span>
     );
   };

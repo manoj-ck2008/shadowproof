@@ -61,6 +61,44 @@ async def run_safe_check(check_id: CheckId, coro_or_func: Any) -> list[CheckResu
         ]
 
 
+async def hydrate_observations(
+    case_id: str,
+    evidence_list: list[Evidence],
+    store: CaseStore,
+    observer: Observer,
+) -> dict[str, Any]:
+    """Stage 1: Single-pass deduplicated observation hydration for photos and slips."""
+    scene_reads: dict[str, Any] = {}
+    seen_ids: set[str] = set()
+
+    async def _read_photo(ev: Evidence) -> None:
+        f_path = store.get_file_path(case_id, ev.id)
+        if f_path:
+            scene_reads[ev.id] = await observer.read_scene(ev, f_path)
+
+    async def _read_slip(ev: Evidence) -> None:
+        if not ev.slip or not ev.slip.legible:
+            f_path = store.get_file_path(case_id, ev.id)
+            if f_path:
+                slip_read = await observer.read_slip(ev, f_path)
+                ev.slip = slip_read.fields
+                ev.slip_source = slip_read.source
+
+    tasks = []
+    for ev in evidence_list:
+        if ev.id in seen_ids:
+            continue
+        seen_ids.add(ev.id)
+        if ev.kind == "photo":
+            tasks.append(_read_photo(ev))
+        elif ev.kind == "slip":
+            tasks.append(_read_slip(ev))
+
+    if tasks:
+        await asyncio.gather(*tasks)
+    return scene_reads
+
+
 async def analyze_case(
     case_id: str,
     store: CaseStore,
@@ -85,6 +123,9 @@ async def analyze_case(
 
     await _emit("start", {"case_id": case_id, "total": 8})
 
+    # Stage 1: Single-pass observation hydration (eliminates duplicate LLM/OCR calls & races)
+    scene_reads = await hydrate_observations(case_id, evidence_list, store, observer)
+
     # Sub-routines for individual checks
     async def run_metadata() -> list[CheckResult]:
         res: list[CheckResult] = []
@@ -104,10 +145,9 @@ async def analyze_case(
         res: list[CheckResult] = []
         for ev in evidence_list:
             if ev.kind == "photo":
-                f_path = store.get_file_path(case_id, ev.id)
-                if not f_path:
+                scene_read = scene_reads.get(ev.id)
+                if not scene_read:
                     continue
-                scene_read = await observer.read_scene(ev, f_path)
                 res.extend(
                     check_sun_scene(
                         evidence=ev,
@@ -144,14 +184,6 @@ async def analyze_case(
         res: list[CheckResult] = []
         for ev in evidence_list:
             if ev.kind == "slip":
-                f_path = store.get_file_path(case_id, ev.id)
-                if not f_path:
-                    continue
-                # If slip fields are not present on evidence, read with observer
-                if not ev.slip or not ev.slip.legible:
-                    slip_read = await observer.read_slip(ev, f_path)
-                    ev.slip = slip_read.fields
-                    ev.slip_source = slip_read.source
                 res.extend(
                     check_slip_math(
                         evidence=ev,
@@ -163,15 +195,6 @@ async def analyze_case(
         return res
 
     async def run_tonnage_match() -> list[CheckResult]:
-        # Slips should have readings populated
-        for ev in evidence_list:
-            if ev.kind == "slip" and (not ev.slip or not ev.slip.legible):
-                f_path = store.get_file_path(case_id, ev.id)
-                if f_path:
-                    slip_read = await observer.read_slip(ev, f_path)
-                    ev.slip = slip_read.fields
-                    ev.slip_source = slip_read.source
-
         return check_tonnage_match(
             evidence_list=evidence_list,
             claimed_bundle_t=case.claimed_bundle_t,

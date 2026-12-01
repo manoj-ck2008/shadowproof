@@ -1,6 +1,7 @@
 """Report integrity verification endpoint."""
 
-from fastapi import APIRouter, HTTPException, Query
+import re
+from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.core.store import CaseStore
@@ -9,6 +10,14 @@ from app.report.verify import verify_report_integrity, render_verify_html
 router = APIRouter()
 store = CaseStore()
 
+_HASH_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+
+
+def _validate_report_hash(report_hash: str) -> str:
+    if not report_hash or len(report_hash) > 128 or not _HASH_PATTERN.match(report_hash):
+        raise HTTPException(status_code=400, detail="Invalid report hash format")
+    return report_hash
+
 
 @router.get("/verify/{report_hash}")
 async def verify_report(
@@ -16,6 +25,7 @@ async def verify_report(
     json: int = Query(0, alias="json"),
 ):
     """Verify cryptographic integrity of a stored case report."""
+    _validate_report_hash(report_hash)
     stored_report = store.get_report_by_hash(report_hash)
 
     if stored_report is None:
@@ -51,6 +61,7 @@ async def get_report_qr(report_hash: str):
     import os
     import qrcode
 
+    _validate_report_hash(report_hash)
     base_url = os.environ.get("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/")
     verify_url = f"{base_url}/verify/{report_hash}"
 

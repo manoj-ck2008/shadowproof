@@ -187,10 +187,15 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
     # Case metadata
     case_info = report_dict.get("case", {})
     case_id = case_info.get("id", "Unknown")
-    plant_id = case_info.get("plant_id", "Unknown")
-    plant_name = case_info.get("plant_name", "Unknown")
-    period_start = case_info.get("period_start", "")
-    period_end = case_info.get("period_end", "")
+    recycler = case_info.get("recycler", "Unknown")
+    period = case_info.get("period", "Unknown")
+    plant_lat = case_info.get("plant_lat")
+    plant_lon = case_info.get("plant_lon")
+    coords_str = (
+        f"{float(plant_lat):.4f}, {float(plant_lon):.4f}"
+        if plant_lat is not None and plant_lon is not None
+        else "Unspecified"
+    )
     claimed_t = case_info.get("claimed_bundle_t", 0.0)
     monthly_t = case_info.get("claimed_monthly_t", 0.0)
     capacity_t = case_info.get("capacity_t_per_month", 0.0)
@@ -205,12 +210,12 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
     case_table_data = [
         [
             Paragraph(f"<b>Case ID:</b> {clean_pdf_text(case_id)}", body_style),
-            Paragraph(f"<b>Plant ID:</b> {clean_pdf_text(plant_id)}", body_style),
-            Paragraph(f"<b>Generated:</b> {clean_pdf_text(str(generated_at)[:19])} IST", body_style),
+            Paragraph(f"<b>Coordinates:</b> {clean_pdf_text(coords_str)}", body_style),
+            Paragraph(f"<b>Generated:</b> {clean_pdf_text(str(generated_at)[:19])} UTC", body_style),
         ],
         [
-            Paragraph(f"<b>Facility:</b> {clean_pdf_text(plant_name)}", body_style),
-            Paragraph(f"<b>Period:</b> {clean_pdf_text(period_start)} to {clean_pdf_text(period_end)}", body_style),
+            Paragraph(f"<b>Facility:</b> {clean_pdf_text(recycler)}", body_style),
+            Paragraph(f"<b>Period:</b> {clean_pdf_text(period)}", body_style),
             Paragraph(f"<b>Duration:</b> {elapsed_ms} ms", body_style),
         ],
         [
@@ -278,16 +283,17 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
     story.append(Paragraph("<b>Four Core Forensic Questions</b>", heading2_style))
 
     results = report_dict.get("results", [])
-    results_by_id = {r.get("id"): r for r in results}
 
     def get_group_status(check_ids: list[str]) -> tuple[str, str]:
-        matching = [results_by_id[cid] for cid in check_ids if cid in results_by_id]
+        matching = [r for r in results if r.get("id") in check_ids]
         if any(r.get("status") == "fail" for r in matching):
-            failing = [r.get("title") for r in matching if r.get("status") == "fail"]
+            failing = [r.get("title", "") for r in matching if r.get("status") == "fail"]
             return "FAIL", "; ".join(failing)
         if any(r.get("status") == "warn" for r in matching):
-            warning = [r.get("title") for r in matching if r.get("status") == "warn"]
+            warning = [r.get("title", "") for r in matching if r.get("status") == "warn"]
             return "WARN", "; ".join(warning)
+        if matching and all(r.get("status") == "info" for r in matching):
+            return "INFO", "Insufficient inputs / unassessed"
         return "PASS", "Consistent"
 
     q_data = [
@@ -300,7 +306,7 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
     ]
 
     questions_map = [
-        ("Can the light and the time coexist?", ["sun_scene"]),
+        ("Can the light and the time coexist?", ["sun_scene", "metadata", "editing"]),
         ("Can the numbers coexist?", ["slip_math", "tonnage_match", "capacity"]),
         ("Can the images coexist?", ["duplicate"]),
         ("Can the places and times coexist?", ["geo"]),
@@ -314,6 +320,9 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
         elif st == "WARN":
             st_color = "#d97706"
             st_badge = "WARN"
+        elif st == "INFO":
+            st_color = "#1d4ed8"
+            st_badge = "INFO"
         else:
             st_color = "#16a34a"
             st_badge = "PASS"
@@ -474,8 +483,8 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
         erole = ev.get("role") or ""
         exif = ev.get("exif") or {}
         time_taken = exif.get("taken_local") or "N/A"
-        lat = exif.get("latitude")
-        lon = exif.get("longitude")
+        lat = exif.get("lat")
+        lon = exif.get("lon")
 
         if lat is not None and lon is not None:
             loc_str = f"{lat:.4f}, {lon:.4f}"

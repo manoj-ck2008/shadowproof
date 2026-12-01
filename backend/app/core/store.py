@@ -141,6 +141,8 @@ class CaseStore:
             return json.load(f)
 
     def get_report_by_hash(self, report_hash: str) -> dict[str, Any] | None:
+        if not report_hash or any(c in report_hash for c in ("/", "\\", "..")):
+            return None
         r_path = self.reports_dir / f"{report_hash}.json"
         if not r_path.exists():
             return None

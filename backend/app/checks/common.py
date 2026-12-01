@@ -18,6 +18,8 @@ def tag_for_source(source: Source) -> str:
         return "[Heuristic reading]"
     elif source == "sidecar":
         return "[Sidecar]"
+    elif source == "offline_unavailable":
+        return "[AI offline]"
     return "[Computed]"
 
 

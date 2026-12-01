@@ -90,3 +90,18 @@ def test_geo_clean_case_b():
     results = check_geo([p1, p2], plant_lat=13.0287, plant_lon=77.5199, thresholds=GeoThresholds())
     for r in results:
         assert r.status == "pass"
+
+
+def test_geo_single_photo_stays_info():
+    t_base = datetime(2026, 9, 10, 11, 0, tzinfo=IST)
+    p1 = Evidence(
+        id="B1",
+        case_id="case_single",
+        kind="photo",
+        filename="B1.jpg",
+        sha256="b1sha",
+        exif=ExifInfo(taken_local=t_base, lat=13.0289, lon=77.5201),
+    )
+    results = check_geo([p1], plant_lat=13.0287, plant_lon=77.5199, thresholds=GeoThresholds())
+    case_res = next(r for r in results if r.scope == "case")
+    assert case_res.status == "info"

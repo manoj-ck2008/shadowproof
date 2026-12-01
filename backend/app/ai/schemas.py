@@ -26,5 +26,5 @@ class SceneRead(BaseModel):
 
 class SlipRead(BaseModel):
     fields: SlipFields
-    source: Literal["ai_live", "ai_cached", "sidecar"]
+    source: Literal["ai_live", "ai_cached", "sidecar", "offline_unavailable"]
     model: Optional[str] = None

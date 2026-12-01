@@ -193,14 +193,14 @@ class GeminiObserver:
         if self.offline_mode or not self.api_key:
             return SlipRead(
                 fields=SlipFields(legible=False, confidence=0.0),
-                source="sidecar" if sidecar_path.exists() else "ai_cached",
+                source="offline_unavailable",
                 model=None,
             )
 
         # 4. Live Gemini call
         client = self._get_client()
         if client is None:
-            return SlipRead(fields=SlipFields(legible=False, confidence=0.0), source="ai_cached", model=None)
+            return SlipRead(fields=SlipFields(legible=False, confidence=0.0), source="offline_unavailable", model=None)
 
         jpeg_bytes = await asyncio.to_thread(preprocess_image_bytes, path)
         from google.genai import types
@@ -264,4 +264,4 @@ class GeminiObserver:
             except Exception:
                 pass
 
-        return SlipRead(fields=SlipFields(legible=False, confidence=0.0), source="ai_cached", model=None)
+        return SlipRead(fields=SlipFields(legible=False, confidence=0.0), source="offline_unavailable", model=None)

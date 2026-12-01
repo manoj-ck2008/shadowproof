@@ -1,12 +1,21 @@
-import { CheckResult } from '../types';
+import { Case, CheckResult } from '../types';
 import { SunCurveChart } from './SunCurveChart';
 import { AlertCircle, AlertTriangle, CheckCircle, Info } from 'lucide-react';
+import { parseEvidenceWallClock } from '../utils/time';
 
 interface FindingCardProps {
   result: CheckResult;
+  caseMeta?: Case | null;
 }
 
-export const FindingCard: React.FC<FindingCardProps> = ({ result }) => {
+const PHYSICAL_RESULT_STYLES: Record<CheckResult['status'], { color: string; label: string }> = {
+  fail: { color: '#F87171', label: 'Incompatible' },
+  warn: { color: '#FBBF24', label: 'Review Needed' },
+  info: { color: '#60A5FA', label: 'Unassessed' },
+  pass: { color: '#34D399', label: 'Coexistent' },
+};
+
+export const FindingCard: React.FC<FindingCardProps> = ({ result, caseMeta }) => {
   const renderStatusPill = () => {
     switch (result.status) {
       case 'fail':
@@ -98,53 +107,66 @@ export const FindingCard: React.FC<FindingCardProps> = ({ result }) => {
       </p>
 
       {/* 4-Step Chain for Sun Scene */}
-      {isSunScene && (
-        <div style={{
-          backgroundColor: 'rgba(255, 255, 255, 0.02)',
-          border: '1px solid var(--border-subtle)',
-          borderRadius: 'var(--radius-md)',
-          padding: '16px',
-          marginBottom: '16px',
-        }}>
-          <div style={{ fontSize: '13px', fontWeight: 600, color: '#93c5fd', marginBottom: '12px' }}>
-            Physical Derivation Chain
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', fontSize: '12px' }}>
-            <div style={{ backgroundColor: '#1e293b', padding: '10px', borderRadius: 'var(--radius-sm)' }}>
-              <div style={{ color: 'var(--text-dim)', marginBottom: '4px' }}>1. Photo Timestamp</div>
-              <div style={{ fontWeight: 600 }}>{result.data.capture_time ? new Date(result.data.capture_time).toLocaleTimeString('en-GB') : 'Recorded'}</div>
-              <div style={{ color: 'var(--text-muted)', fontSize: '11px' }}>Bengaluru Plant</div>
-            </div>
-            <div style={{ backgroundColor: '#1e293b', padding: '10px', borderRadius: 'var(--radius-sm)' }}>
-              <div style={{ color: 'var(--text-dim)', marginBottom: '4px' }}>2. Solar Position</div>
-              <div style={{ fontWeight: 600 }}>{result.data.capture_elev}° elev</div>
-              <div style={{ color: '#f87171', fontSize: '11px' }}>{result.data.sun_state_display}</div>
-            </div>
-            <div style={{ backgroundColor: '#1e293b', padding: '10px', borderRadius: 'var(--radius-sm)' }}>
-              <div style={{ color: 'var(--text-dim)', marginBottom: '4px' }}>3. Scene Reading</div>
-              <div style={{ fontWeight: 600, textTransform: 'capitalize' }}>{result.data.scene?.time_of_day}</div>
-              <div style={{ color: 'var(--text-muted)', fontSize: '11px' }}>
-                {result.data.scene?.hard_shadows_visible ? 'Hard shadows' : 'Diffused lighting'}
-              </div>
-            </div>
-            <div style={{ backgroundColor: '#1e293b', padding: '10px', borderRadius: 'var(--radius-sm)' }}>
-              <div style={{ color: 'var(--text-dim)', marginBottom: '4px' }}>4. Physical Result</div>
-              <div style={{ fontWeight: 600, color: result.status === 'fail' ? '#ef4444' : '#10b981' }}>
-                {result.status === 'fail' ? 'Incompatible' : 'Coexistent'}
-              </div>
-              <div style={{ color: 'var(--text-muted)', fontSize: '11px' }}>Constraint rule</div>
-            </div>
-          </div>
+      {isSunScene && (() => {
+        const wall = parseEvidenceWallClock(result.data.capture_time);
+        const locationLabel =
+          result.data.used_plant_coords && caseMeta?.recycler
+            ? caseMeta.recycler
+            : result.data.lat != null && result.data.lon != null
+              ? `${Number(result.data.lat).toFixed(4)}, ${Number(result.data.lon).toFixed(4)}${result.data.used_plant_coords ? ' (Plant)' : ' (EXIF)'}`
+              : (caseMeta?.recycler || 'Facility Coordinates');
+        const physResult = PHYSICAL_RESULT_STYLES[result.status] || PHYSICAL_RESULT_STYLES.info;
 
-          {/* SVG Sun Curve */}
-          <SunCurveChart
-            sunCurve={result.data.sun_curve}
-            captureMinutes={result.data.capture_minutes}
-            captureElev={result.data.capture_elev}
-            captureTimeStr={result.data.capture_time ? new Date(result.data.capture_time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : 'Recorded'}
-          />
-        </div>
-      )}
+        return (
+          <div style={{
+            backgroundColor: 'rgba(255, 255, 255, 0.02)',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: 'var(--radius-md)',
+            padding: '16px',
+            marginBottom: '16px',
+          }}>
+            <div style={{ fontSize: '13px', fontWeight: 600, color: '#93c5fd', marginBottom: '12px' }}>
+              Physical Derivation Chain
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', fontSize: '12px' }}>
+              <div style={{ backgroundColor: '#1e293b', padding: '10px', borderRadius: 'var(--radius-sm)' }}>
+                <div style={{ color: 'var(--text-dim)', marginBottom: '4px' }}>1. Photo Timestamp</div>
+                <div style={{ fontWeight: 600 }}>{wall ? wall.displayFull : 'Recorded'}</div>
+                <div style={{ color: 'var(--text-muted)', fontSize: '11px' }}>{locationLabel}</div>
+              </div>
+              <div style={{ backgroundColor: '#1e293b', padding: '10px', borderRadius: 'var(--radius-sm)' }}>
+                <div style={{ color: 'var(--text-dim)', marginBottom: '4px' }}>2. Solar Position</div>
+                <div style={{ fontWeight: 600 }}>{result.data.capture_elev}° elev</div>
+                <div style={{ color: result.status === 'fail' ? '#f87171' : 'var(--text-muted)', fontSize: '11px' }}>
+                  {result.data.sun_state_display}
+                </div>
+              </div>
+              <div style={{ backgroundColor: '#1e293b', padding: '10px', borderRadius: 'var(--radius-sm)' }}>
+                <div style={{ color: 'var(--text-dim)', marginBottom: '4px' }}>3. Scene Reading</div>
+                <div style={{ fontWeight: 600, textTransform: 'capitalize' }}>{result.data.scene?.time_of_day}</div>
+                <div style={{ color: 'var(--text-muted)', fontSize: '11px' }}>
+                  {result.data.scene?.hard_shadows_visible ? 'Hard shadows' : 'Diffused lighting'}
+                </div>
+              </div>
+              <div style={{ backgroundColor: '#1e293b', padding: '10px', borderRadius: 'var(--radius-sm)' }}>
+                <div style={{ color: 'var(--text-dim)', marginBottom: '4px' }}>4. Physical Result</div>
+                <div style={{ fontWeight: 600, color: physResult.color }}>
+                  {physResult.label}
+                </div>
+                <div style={{ color: 'var(--text-muted)', fontSize: '11px' }}>Constraint rule</div>
+              </div>
+            </div>
+
+            {/* SVG Sun Curve */}
+            <SunCurveChart
+              sunCurve={result.data.sun_curve}
+              captureMinutes={result.data.capture_minutes}
+              captureElev={result.data.capture_elev}
+              captureTimeStr={wall ? wall.timeHHMM : 'Recorded'}
+            />
+          </div>
+        );
+      })()}
 
       {/* Numbered Derivation Steps */}
       <div style={{

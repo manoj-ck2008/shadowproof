@@ -278,7 +278,17 @@ def check_sun_scene(
                 step_result("Confidence or illumination signals insufficient to confirm a strict contradiction.")
             )
 
-    else:  # pass or info
+    elif status == "info":
+        title = f"Lighting unclear in {evidence.id}"
+        summary = (
+            f"Scene lighting in {evidence.id} could not be classified cleanly "
+            f"(timestamp {dt_aware.strftime('%H:%M')} IST, solar elevation {elev:.1f} deg)."
+        )
+        derivation.append(
+            step_result("Illumination could not be classified reliably; physical comparison unassessed.")
+        )
+
+    else:  # pass
         status = "pass"
         title = f"Lighting consistent with timestamp in {evidence.id}"
         summary = (

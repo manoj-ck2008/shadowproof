@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi import APIRouter
 from app.ai.cache import DiskAICache
 from app.ai.prompts import PROMPT_VERSION
+from app.core.config import load_thresholds, load_weights
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent.parent
 router = APIRouter()
@@ -40,4 +41,17 @@ async def health_check():
         "cache_entries": cache_entries,
         "demo_cache_complete": cache_complete,
         "missing_demo_cache": missing_cache,
+    }
+
+
+@router.get("/config")
+async def get_config():
+    """Expose active triage weights and screening thresholds."""
+    thresholds = load_thresholds()
+    weights_cfg = load_weights()
+    return {
+        "version": "1.1.1",
+        "screening_note": thresholds.screening_note,
+        "weights_note": weights_cfg.get("note", "Review priority score. A triage ordering aid, not a probability."),
+        "weights": weights_cfg.get("weights", {}),
     }

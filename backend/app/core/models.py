@@ -15,7 +15,7 @@ CheckId = Literal[
     "capacity",
 ]
 Status = Literal["pass", "warn", "fail", "info"]
-Source = Literal["deterministic", "ai_live", "ai_cached", "heuristic", "sidecar"]
+Source = Literal["deterministic", "ai_live", "ai_cached", "heuristic", "sidecar", "offline_unavailable"]
 
 CANON_ORDER: list[CheckId] = [
     "metadata",

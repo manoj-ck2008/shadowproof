@@ -53,6 +53,16 @@ def test_pdf_generation_case_a():
     # Report hash presence
     assert report.report_hash[:16] in extracted_text
 
+    # Verify T-02 fixed fields and multi-item aggregation (Light row must show FAIL)
+    assert "Apex Green Recyclers Ltd" in extracted_text
+    assert "2026-09" in extracted_text
+    assert "13.0287, 77.5199" in extracted_text
+    assert "Unknown" not in extracted_text
+    assert "Solar and lighting conflict in A1" in extracted_text
+    light_section = extracted_text.split("Can the light and the time coexist?")[1].split("Can the numbers coexist?")[0]
+    assert "FAIL" in light_section
+    assert "PASS" not in light_section
+
 
 def test_pdf_generation_case_b():
     """Verify Case B generates a clean PDF report with LOW band outcome."""

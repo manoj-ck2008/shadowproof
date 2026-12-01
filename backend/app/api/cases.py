@@ -14,6 +14,8 @@ from PIL import Image
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
+Image.MAX_IMAGE_PIXELS = 50_000_000
+
 from app.core.models import Case, Evidence
 from app.core.store import CaseStore
 from app.core.pipeline import analyze_case
@@ -94,6 +96,8 @@ async def upload_evidence(
                 if img_format not in ("JPEG", "PNG"):
                     raise HTTPException(status_code=400, detail=f"File {file.filename} is not JPEG or PNG")
                 ext = ".jpg" if img_format == "JPEG" else ".png"
+        except HTTPException:
+            raise
         except Exception:
             raise HTTPException(status_code=400, detail=f"File {file.filename} is not a valid image")
 
@@ -157,7 +161,8 @@ async def analyze_stream(case_id: str):
 
         async def worker():
             try:
-                await analyze_case(case_id, store, observer, emit)
+                async with store.get_lock(case_id):
+                    await analyze_case(case_id, store, observer, emit)
             except Exception as e:
                 await queue.put({"event": "error", "data": json.dumps({"message": str(e)})})
             finally:

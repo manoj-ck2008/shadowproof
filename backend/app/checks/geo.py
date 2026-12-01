@@ -141,7 +141,7 @@ def check_geo(
                 question="places_times",
                 scope="case",
                 evidence_ids=[p.id for p in geotagged_timed],
-                status="info" if len(geotagged_timed) < 1 else "pass",
+                status="info",
                 title="Route velocity check",
                 summary="Insufficient geotagged photos to calculate transit velocity between locations.",
                 derivation=[
