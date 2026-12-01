@@ -7,6 +7,7 @@ from PIL import Image
 
 from shadowproof.core.models import CheckResult, Evidence, ExifInfo, Step
 from shadowproof.checks.common import IST, step_input, step_calc, step_assumption, step_result
+from shadowproof.checks.timezone import resolve_local_tz
 
 
 def parse_gps_coord(coord_tuple: Any, ref: str) -> float | None:
@@ -23,7 +24,7 @@ def parse_gps_coord(coord_tuple: Any, ref: str) -> float | None:
         return None
 
 
-def extract_exif(image_path: Path) -> ExifInfo:
+def extract_exif(image_path: Path, fallback_tz: str = "Asia/Kolkata") -> ExifInfo:
     """Extract structured ExifInfo from an image file using Pillow."""
     info = ExifInfo()
     try:
@@ -47,11 +48,22 @@ def extract_exif(image_path: Path) -> ExifInfo:
             if model is not None:
                 info.model = str(model).strip()
 
+            if gps_ifd:
+                lat_raw = gps_ifd.get(2)
+                lat_ref = gps_ifd.get(1, "N")
+                lon_raw = gps_ifd.get(4)
+                lon_ref = gps_ifd.get(3, "E")
+
+                if lat_raw and lon_raw:
+                    info.lat = parse_gps_coord(lat_raw, lat_ref)
+                    info.lon = parse_gps_coord(lon_raw, lon_ref)
+
             mod_str = ex.get(306)
             if mod_str:
                 try:
                     dt_mod = datetime.strptime(str(mod_str).strip(), "%Y:%m:%d %H:%M:%S")
-                    info.modified = dt_mod.replace(tzinfo=IST)
+                    tz_mod, _, _ = resolve_local_tz(info.lat, info.lon, fallback_tz=fallback_tz)
+                    info.modified = dt_mod.replace(tzinfo=tz_mod)
                 except Exception:
                     pass
 
@@ -72,20 +84,12 @@ def extract_exif(image_path: Path) -> ExifInfo:
                         info.taken_local = dt_aware
                         info.tz_assumed = False
                     else:
-                        info.taken_local = dt_naive.replace(tzinfo=IST)
+                        tz_local, iana_name, _ = resolve_local_tz(info.lat, info.lon, fallback_tz=fallback_tz)
+                        info.taken_local = dt_naive.replace(tzinfo=tz_local)
+                        info.tz_iana = iana_name
                         info.tz_assumed = True
                 except Exception:
                     pass
-
-            if gps_ifd:
-                lat_raw = gps_ifd.get(2)
-                lat_ref = gps_ifd.get(1, "N")
-                lon_raw = gps_ifd.get(4)
-                lon_ref = gps_ifd.get(3, "E")
-
-                if lat_raw and lon_raw:
-                    info.lat = parse_gps_coord(lat_raw, lat_ref)
-                    info.lon = parse_gps_coord(lon_raw, lon_ref)
 
     except Exception:
         pass

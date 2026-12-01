@@ -10,7 +10,7 @@ import threading
 from typing import Any
 import uuid
 
-from shadowproof.checks.duplicate import compute_image_phashes
+from shadowproof.checks.duplicate import compute_dihedral_hashes, compute_image_phashes
 from shadowproof.checks.metadata import extract_exif
 from shadowproof.core.models import Case, Evidence, ExifInfo, SlipFields
 from shadowproof.core.paths import get_root_dir
@@ -527,12 +527,14 @@ class SQLiteCaseRepository:
 
             exif_info = None
             phash_val, phash_m_val = None, None
+            dihedral_vals, dhash_val = None, None
             slip_fields = None
             slip_source = None
 
             if kind == "photo":
                 exif_info = extract_exif(saved_path)
-                phash_val, phash_m_val = compute_image_phashes(saved_path)
+                dihedral_vals, dhash_val = compute_dihedral_hashes(saved_path)
+                phash_val, phash_m_val = dihedral_vals[0], dihedral_vals[4]
             else:
                 sidecar_path = src_dir / f"{ev_id}.json"
                 if sidecar_path.exists():
@@ -549,6 +551,8 @@ class SQLiteCaseRepository:
                     sha256=file_sha,
                     phash=phash_val,
                     phash_mirror=phash_m_val,
+                    dihedral_hashes=dihedral_vals,
+                    dhash=dhash_val,
                     exif=exif_info,
                     slip=slip_fields,
                     slip_source=slip_source,  # type: ignore[arg-type]

@@ -23,16 +23,20 @@ from shadowproof.observers.protocol import Observer
 from shadowproof.checks.metadata import check_metadata
 from shadowproof.checks.editing import check_editing
 from shadowproof.checks.sun_scene import check_sun_scene
+from shadowproof.checks.weather_scene import check_weather_scene
 from shadowproof.checks.duplicate import check_duplicates
 from shadowproof.checks.geo import check_geo
 from shadowproof.checks.slips import check_slip_math
 from shadowproof.checks.tonnage_match import check_tonnage_match
 from shadowproof.checks.capacity import check_capacity
+from shadowproof.checks.energy_balance import check_energy_balance
+from shadowproof.checks.continuity import check_continuity, normalize_indian_plate, normalize_slip_no
+from shadowproof.checks.provenance import check_provenance
 from shadowproof.report.verify import compute_report_hash
 
 
 def build_default_registry() -> PluginRegistry:
-    """Construct registry populated with built-in checks and discovered entry points."""
+    """Construct registry populated with all 12 built-in checks and discovered entry points."""
     reg = PluginRegistry()
 
     def _run_metadata(ctx: CheckContext) -> list[CheckResult]:
@@ -72,13 +76,39 @@ def build_default_registry() -> PluginRegistry:
                 )
         return res
 
+    async def _run_weather_scene(ctx: CheckContext) -> list[CheckResult]:
+        res: list[CheckResult] = []
+        for ev in ctx.evidence_list:
+            if ev.kind == "photo":
+                scene_read = ctx.scene_reads.get(ev.id)
+                obs = scene_read.analysis if scene_read else None
+                res.extend(
+                    await check_weather_scene(
+                        evidence=ev,
+                        scene_obs=obs,
+                        plant_lat=ctx.case.plant_lat,
+                        plant_lon=ctx.case.plant_lon,
+                        offline_mode=ctx.offline_mode,
+                        weather_enabled=ctx.profile.weather_enabled,
+                        screening_note=ctx.profile.screening_note,
+                    )
+                )
+        return res
+
     def _run_duplicate(ctx: CheckContext) -> list[CheckResult]:
+        path_map = {}
+        for ev in ctx.evidence_list:
+            if ev.kind == "photo":
+                fp = ctx.store.get_file_path(ctx.case.id, ev.id)
+                if fp:
+                    path_map[ev.id] = fp
         return check_duplicates(
             case_id=ctx.case.id,
             evidence_list=ctx.evidence_list,
             pool_entries=ctx.pool_entries,
             thresholds=ctx.profile.duplicate,
             screening_note=ctx.profile.screening_note,
+            path_map=path_map,
         )
 
     def _run_geo(ctx: CheckContext) -> list[CheckResult]:
@@ -88,6 +118,7 @@ def build_default_registry() -> PluginRegistry:
             plant_lon=ctx.case.plant_lon,
             thresholds=ctx.profile.geo,
             screening_note=ctx.profile.screening_note,
+            plant_polygon_geojson=ctx.case.plant_polygon_geojson,
         )
 
     def _run_slip_math(ctx: CheckContext) -> list[CheckResult]:
@@ -120,14 +151,44 @@ def build_default_registry() -> PluginRegistry:
             screening_note=ctx.profile.screening_note,
         )
 
+    def _run_energy_balance(ctx: CheckContext) -> list[CheckResult]:
+        return check_energy_balance(
+            monthly_electricity_kwh=ctx.case.monthly_electricity_kwh,
+            claimed_monthly_t=ctx.case.claimed_monthly_t,
+            process_type=ctx.case.process_type,
+            energy_bounds=ctx.profile.energy_bounds,
+            screening_note=ctx.profile.screening_note,
+        )
+
+    def _run_continuity(ctx: CheckContext) -> list[CheckResult]:
+        return check_continuity(
+            case=ctx.case,
+            evidence_list=ctx.evidence_list,
+            scene_reads=ctx.scene_reads,
+            store=ctx.store,
+            screening_note=ctx.profile.screening_note,
+        )
+
+    def _run_provenance(ctx: CheckContext) -> list[CheckResult]:
+        res: list[CheckResult] = []
+        for ev in ctx.evidence_list:
+            if ev.kind == "photo":
+                fp = ctx.store.get_file_path(ctx.case.id, ev.id)
+                res.extend(check_provenance(ev, fp, screening_note=ctx.profile.screening_note))
+        return res
+
     reg.register(FunctionCheckPlugin("metadata", "light", "item", _run_metadata))
     reg.register(FunctionCheckPlugin("editing", "light", "item", _run_editing))
     reg.register(FunctionCheckPlugin("sun_scene", "light", "item", _run_sun_scene))
+    reg.register(FunctionCheckPlugin("weather_scene", "light", "item", _run_weather_scene))
     reg.register(FunctionCheckPlugin("duplicate", "images", "case", _run_duplicate))
     reg.register(FunctionCheckPlugin("geo", "places_times", "case", _run_geo))
     reg.register(FunctionCheckPlugin("slip_math", "numbers", "item", _run_slip_math))
     reg.register(FunctionCheckPlugin("tonnage_match", "numbers", "case", _run_tonnage_match))
     reg.register(FunctionCheckPlugin("capacity", "numbers", "case", _run_capacity))
+    reg.register(FunctionCheckPlugin("energy_balance", "numbers", "case", _run_energy_balance))
+    reg.register(FunctionCheckPlugin("continuity", "numbers", "case", _run_continuity))
+    reg.register(FunctionCheckPlugin("provenance", "provenance", "item", _run_provenance))
     reg.discover_entry_points()
     return reg
 
@@ -351,6 +412,26 @@ async def analyze_case(
                 )
         if new_pool_entries:
             await store.append_to_pool(new_pool_entries)
+
+        if hasattr(store, "register_slips"):
+            slip_entries = []
+            for ev in evidence_list:
+                if ev.kind == "slip" and ev.slip and ev.slip.legible:
+                    s_norm = normalize_slip_no(ev.slip.slip_no)
+                    if s_norm:
+                        slip_entries.append(
+                            {
+                                "evidence_id": ev.id,
+                                "slip_no_norm": s_norm,
+                                "vehicle_no_norm": normalize_indian_plate(ev.slip.vehicle_no),
+                                "slip_date": ev.slip.date,
+                                "gross_kg": ev.slip.gross_kg,
+                                "tare_kg": ev.slip.tare_kg,
+                                "net_kg": ev.slip.net_kg,
+                            }
+                        )
+            if slip_entries:
+                store.register_slips(case.id, case.origin, slip_entries)
 
     await _emit("done", report_dict)
     return draft_report

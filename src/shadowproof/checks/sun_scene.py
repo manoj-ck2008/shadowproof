@@ -1,9 +1,10 @@
 """Hero check: Physical consistency between claimed capture timestamp and observed scene lighting."""
 
 from datetime import datetime
+import math
 from typing import Any, Literal
 from astral import Observer
-from astral.sun import elevation, sun
+from astral.sun import azimuth, elevation, sun
 
 from shadowproof.core.models import CheckResult, Evidence, ExifInfo, Source, Step
 from shadowproof.core.config import SunThresholds
@@ -16,6 +17,7 @@ from shadowproof.checks.common import (
     step_result,
     step_rule,
 )
+from shadowproof.checks.timezone import format_tz_offset, resolve_local_tz
 
 
 def strong_daylight(o: Any, min_conf: float = 0.7) -> bool:
@@ -74,7 +76,7 @@ def decide_sun_scene(
 
 
 def compute_sun_curve(lat: float, lon: float, dt_date: Any, tzinfo: Any = IST) -> list[list[float]]:
-    """Compute solar elevation every 10 minutes throughout the day (144 points)."""
+    """Compute solar elevation and azimuth every 10 minutes throughout the day (144 points)."""
     obs = Observer(latitude=lat, longitude=lon)
     curve: list[list[float]] = []
     for minutes in range(0, 1440, 10):
@@ -83,9 +85,10 @@ def compute_sun_curve(lat: float, lon: float, dt_date: Any, tzinfo: Any = IST) -
         dt_point = datetime(dt_date.year, dt_date.month, dt_date.day, h, m, tzinfo=tzinfo)
         try:
             elev_val = elevation(obs, dt_point)
-            curve.append([minutes, round(elev_val, 2)])
+            az_val = azimuth(obs, dt_point)
+            curve.append([minutes, round(elev_val, 2), round(az_val, 1)])
         except Exception:
-            curve.append([minutes, 0.0])
+            curve.append([minutes, 0.0, 0.0])
     return curve
 
 
@@ -126,7 +129,6 @@ def check_sun_scene(
         ]
 
     dt_aware = exif.taken_local
-    tz_used = dt_aware.tzinfo or IST
     used_plant_coords = False
     if exif.lat is not None and exif.lon is not None:
         lat, lon = exif.lat, exif.lon
@@ -134,9 +136,22 @@ def check_sun_scene(
         lat, lon = plant_lat, plant_lon
         used_plant_coords = True
 
+    tz_name = exif.tz_iana or "local"
+    if exif.tz_assumed and exif.tz_iana is None:
+        tz_used, tz_name, _ = resolve_local_tz(lat, lon)
+        dt_aware = dt_aware.replace(tzinfo=tz_used)
+    else:
+        tz_used = dt_aware.tzinfo or IST
+
+    tz_offset_str = format_tz_offset(dt_aware)
+    tz_label = "IST" if tz_offset_str == "+05:30" else tz_offset_str
+
     obs = Observer(latitude=lat, longitude=lon)
     try:
         elev = elevation(obs, dt_aware)
+        sun_az = azimuth(obs, dt_aware)
+        expected_shadow_bearing = round((sun_az + 180.0) % 360.0, 1)
+        expected_shadow_ratio = round(1.0 / math.tan(math.radians(elev)), 2) if elev > 1.0 else None
         s = sun(obs, date=dt_aware.date(), tzinfo=tz_used)
         sunset_dt = s["sunset"]
         sunrise_dt = s["sunrise"]
@@ -177,19 +192,21 @@ def check_sun_scene(
     coord_source = "plant coordinates" if used_plant_coords else "EXIF GPS"
     derivation.append(
         step_input(
-            f"Photo {evidence.id} stamped {dt_aware.strftime('%H:%M')} IST on {dt_aware.strftime('%Y-%m-%d')} at {lat:.4f}, {lon:.4f} ({coord_source})."
+            f"Photo {evidence.id} stamped {dt_aware.strftime('%H:%M')} {tz_label} on {dt_aware.strftime('%Y-%m-%d')} at {lat:.4f}, {lon:.4f} ({coord_source})."
         )
     )
 
     if exif.tz_assumed:
-        derivation.append(step_assumption("EXIF has no timezone offset; local timezone assumed."))
+        derivation.append(step_assumption(f"No EXIF offset; inferred local timezone {tz_name} ({tz_offset_str}) from coordinates."))
     if used_plant_coords:
         derivation.append(step_assumption("Photo lacks GPS tags; recycler plant location coordinates assumed."))
 
-    derivation.append(step_calc(f"Computed sunset on that date: {sunset_dt.strftime('%H:%M')} IST."))
+    derivation.append(step_calc(f"Computed sunset on that date: {sunset_dt.strftime('%H:%M')} {tz_label}."))
+    ratio_txt = f", shadow/height ratio {expected_shadow_ratio:.2f}" if expected_shadow_ratio is not None else ""
     derivation.append(
         step_calc(
-            f"Solar position at capture: elevation {elev:.1f} deg ({sun_state_display}). "
+            f"Solar position at capture: elevation {elev:.1f} deg, azimuth {sun_az:.1f} deg "
+            f"(expected shadow bearing {expected_shadow_bearing:.1f} deg{ratio_txt}, {sun_state_display}). "
             "Solar position gives an independent physical constraint against which a claimed capture time can be tested."
         )
     )
@@ -285,6 +302,11 @@ def check_sun_scene(
         "capture_time": dt_aware.isoformat(),
         "capture_minutes": capture_minutes,
         "capture_elev": round(elev, 2),
+        "capture_azimuth_deg": round(sun_az, 1),
+        "expected_shadow_bearing_deg": expected_shadow_bearing,
+        "expected_shadow_ratio": expected_shadow_ratio,
+        "tz_name": tz_name,
+        "tz_offset": tz_offset_str,
         "sun_state": sun_state,
         "sun_state_display": sun_state_display,
         "dawn": dawn_dt.strftime("%H:%M"),

@@ -22,4 +22,4 @@ def get_root_dir() -> Path:
 
 def get_package_dir() -> Path:
     """Return the installed shadowproof package directory."""
-    return Path(__file__).resolve().parent
+    return Path(__file__).resolve().parent.parent
