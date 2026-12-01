@@ -4,11 +4,10 @@ import json
 from fastapi import APIRouter, HTTPException
 import yaml
 
+from shadowproof.api.state import store
 from shadowproof.core.paths import get_root_dir
-from shadowproof.core.store import CaseStore
 
 router = APIRouter()
-store = CaseStore()
 
 
 @router.get("/demo/cases")

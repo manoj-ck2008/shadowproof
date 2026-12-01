@@ -1,10 +1,12 @@
-"""Health and system diagnostics endpoints."""
+"""Health, configuration, and operator public key endpoints."""
 
 import os
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
+from shadowproof.api.state import get_operator_signer
 from shadowproof.core.config import load_thresholds, load_weights
 from shadowproof.core.paths import get_root_dir
+from shadowproof.core.profiles import list_profiles
 from shadowproof.observers.cache import DiskAICache
 from shadowproof.observers.prompts import PROMPT_VERSION
 
@@ -17,7 +19,12 @@ async def health_check():
     root_dir = get_root_dir()
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     offline_mode = os.environ.get("OFFLINE_MODE", "false").lower() in ("1", "true", "yes")
+    provider = os.environ.get("SHADOWPROOF_AI_PROVIDER", "auto").strip().lower()
     model = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
+    if provider == "ollama":
+        model = os.environ.get("OLLAMA_MODEL", "qwen2.5vl:7b")
+    elif provider in ("openai", "openai_compat", "vllm"):
+        model = os.environ.get("OPENAI_MODEL", "Qwen/Qwen2.5-VL-7B-Instruct")
     fallback_model = os.environ.get("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
 
     cache = DiskAICache()
@@ -28,6 +35,8 @@ async def health_check():
 
     if offline_mode:
         ai_state = "offline"
+    elif provider in ("ollama", "openai", "openai_compat", "vllm"):
+        ai_state = "ready"
     elif not api_key:
         ai_state = "no_key"
     else:
@@ -36,6 +45,7 @@ async def health_check():
     return {
         "ok": True,
         "ai": ai_state,
+        "provider": provider,
         "model": model,
         "fallback_model": fallback_model,
         "offline_mode": offline_mode,
@@ -47,12 +57,31 @@ async def health_check():
 
 @router.get("/config")
 async def get_config():
-    """Expose active triage weights, screening thresholds, and version."""
+    """Expose active domain profiles, triage weights, screening thresholds, and version."""
     thresholds = load_thresholds()
     weights_cfg = load_weights()
+    profiles = [
+        {
+            "profile_id": p.profile_id,
+            "display_name": p.display_name,
+            "jurisdiction": p.jurisdiction,
+            "default_timezone": p.default_timezone,
+            "weather_enabled": p.weather_enabled,
+            "enabled_checks": p.enabled_checks,
+        }
+        for p in list_profiles()
+    ]
     return {
-        "version": "2.0.0-dev",
+        "version": "2.0.0",
         "screening_note": thresholds.screening_note,
         "weights_note": weights_cfg.get("note", "Review priority score. A triage ordering aid, not a probability."),
         "weights": weights_cfg.get("weights", {}),
+        "profiles": profiles,
     }
+
+
+@router.get("/.well-known/shadowproof-pubkey.pem")
+async def well_known_pubkey():
+    """Expose operator Ed25519 public key PEM for offline bundle verification."""
+    _, pub_pem = get_operator_signer()
+    return Response(content=pub_pem, media_type="application/x-pem-file")

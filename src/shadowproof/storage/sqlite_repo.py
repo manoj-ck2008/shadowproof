@@ -1,6 +1,7 @@
 """SQLite WAL repository implementation with content-addressed blob storage."""
 
 import asyncio
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -51,12 +52,16 @@ class SQLiteCaseRepository:
             apply_migrations(conn)
             self._seed_pool_idempotent(conn)
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self):
         conn = sqlite3.connect(str(self.db_path), timeout=30.0, check_same_thread=False)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys=ON;")
         conn.execute("PRAGMA busy_timeout=5000;")
-        return conn
+        try:
+            yield conn
+        finally:
+            conn.close()
 
     def _seed_pool_idempotent(self, conn: sqlite3.Connection) -> None:
         seed_pool = self.demo_dir / "pool.json"

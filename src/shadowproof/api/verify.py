@@ -7,11 +7,10 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 import qrcode
 
-from shadowproof.core.store import CaseStore
+from shadowproof.api.state import store
 from shadowproof.report.verify import render_verify_html, verify_report_integrity
 
 router = APIRouter()
-store = CaseStore()
 
 _HASH_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 

@@ -1,21 +1,29 @@
-"""FastAPI main application entrypoint."""
+"""FastAPI main application entrypoint with structlog, security headers, and optional bearer auth."""
 
 from contextlib import asynccontextmanager
-import logging
 import os
+import time
+import uuid
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+import structlog
 
-from shadowproof.api import cases, demo, health, verify
+from shadowproof.api import cases, demo, health, inspect as inspect_api, verify
 from shadowproof.core.paths import get_root_dir
 from shadowproof.observers.cache import DiskAICache
 from shadowproof.observers.prompts import PROMPT_VERSION
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("shadowproof")
+structlog.configure(
+    processors=[
+        structlog.processors.TimeStamper(fmt="iso"),
+        structlog.processors.add_log_level,
+        structlog.processors.JSONRenderer(),
+    ]
+)
+logger = structlog.get_logger("shadowproof")
 
 ROOT_DIR = get_root_dir()
 FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
@@ -29,18 +37,19 @@ async def lifespan(app: FastAPI):
     complete, missing = cache.verify_demo_completeness(demo_dirs, prompt_version=PROMPT_VERSION)
     if not complete:
         logger.warning(
-            f"DEMO CACHE INCOMPLETE! Missing cached readings for: {', '.join(missing)}. "
-            "Run 'python scripts/dev.py warm' to populate cache."
+            "demo_cache_incomplete",
+            missing=missing,
+            hint="Run 'python scripts/dev.py warm' to populate cache.",
         )
     else:
-        logger.info(f"Demo cache verified: all Case A and Case B entries present for {PROMPT_VERSION}.")
+        logger.info("demo_cache_verified", prompt_version=PROMPT_VERSION)
     yield
 
 
 app = FastAPI(
     title="SHADOWPROOF API",
     description="Forensic pre-audit engine for environmental and EPR claims.",
-    version="2.0.0-dev",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
@@ -56,9 +65,43 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def request_context_and_security_middleware(request: Request, call_next):
+    req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+    expected_token = os.environ.get("SHADOWPROOF_API_KEY", "").strip()
+    if expected_token and request.url.path.startswith("/api/") and request.url.path not in ("/api/health", "/api/config"):
+        auth_hdr = request.headers.get("Authorization", "")
+        if auth_hdr != f"Bearer {expected_token}":
+            return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
+
+    t0 = time.perf_counter()
+    response = await call_next(request)
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    response.headers["X-Request-ID"] = req_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+        "script-src 'self' 'unsafe-inline'; connect-src 'self'"
+    )
+    logger.info(
+        "http_request",
+        request_id=req_id,
+        method=request.method,
+        path=request.url.path,
+        status=response.status_code,
+        elapsed_ms=elapsed_ms,
+    )
+    return response
+
+
 app.include_router(health.router, prefix="/api", tags=["health"])
+app.include_router(health.router, tags=["well-known"])
 app.include_router(demo.router, prefix="/api", tags=["demo"])
 app.include_router(cases.router, prefix="/api", tags=["cases"])
+app.include_router(inspect_api.router, prefix="/api", tags=["inspect"])
 app.include_router(verify.router, tags=["verify"])
 
 if FRONTEND_DIST.exists():
