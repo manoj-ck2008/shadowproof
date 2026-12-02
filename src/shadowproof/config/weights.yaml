@@ -1,0 +1,10 @@
+note: "Review priority score. A triage ordering aid, not a probability."
+weights:
+  sun_scene: 30
+  duplicate: 25
+  slip_math: 25
+  geo: 20
+  tonnage_match: 15
+  capacity: 10
+  metadata: 5
+  editing: 5

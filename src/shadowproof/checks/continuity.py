@@ -90,7 +90,8 @@ def check_continuity(
     slip_plates: set[str] = set()
 
     for s in slips:
-        assert s.slip is not None
+        if s.slip is None:
+            continue
         s_norm = normalize_slip_no(s.slip.slip_no)
         v_norm = normalize_indian_plate(s.slip.vehicle_no)
         if v_norm:
@@ -139,7 +140,8 @@ def check_continuity(
         ):
             p_naive = p.exif.taken_local.replace(tzinfo=None)
             for s in slips:
-                assert s.slip is not None
+                if s.slip is None:
+                    continue
                 if (s.slip.net_kg or 0.0) > 1000.0:
                     s_dt = _parse_slip_dt(s.slip.date, s.slip.time)
                     if s_dt is not None and abs((s_dt - p_naive).total_seconds()) <= 900:

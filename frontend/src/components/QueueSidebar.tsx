@@ -37,10 +37,11 @@ export const QueueSidebar: React.FC = () => {
     }
   };
 
-  const bandClass = (band: string) => {
+  const bandClass = (band?: string | null) => {
     if (band === 'HIGH') return 'badge badge-fail';
     if (band === 'REVIEW') return 'badge badge-warn';
-    return 'badge badge-pass';
+    if (band === 'LOW') return 'badge badge-pass';
+    return 'badge badge-info';
   };
 
   return (
@@ -144,13 +145,15 @@ export const QueueSidebar: React.FC = () => {
                     {item.case.name}
                   </span>
                   <span className={bandClass(item.band)} style={{ fontSize: '10px', padding: '1px 6px' }}>
-                    {item.band}
+                    {item.band || 'PENDING'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-muted)' }}>
                   <span className="truncate">{item.case.recycler}</span>
                   <span className="font-mono">
-                    {item.material_inconsistencies}F · {item.warnings}W
+                    {item.band
+                      ? `${item.material_inconsistencies ?? 0}F · ${item.warnings ?? 0}W`
+                      : 'Unanalyzed'}
                   </span>
                 </div>
               </button>

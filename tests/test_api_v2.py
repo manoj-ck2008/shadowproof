@@ -65,6 +65,35 @@ def test_spbundle_download_ela_and_override(tmp_path):
     assert res_ovr.status_code == 200
     rep_after = res_ovr.json()
     assert rep_after["material_inconsistencies"] == 3
+    assert rep_after["signature"] is not None
+
+
+def test_sync_analyze_endpoint_and_docs_csp():
+    load_res = client.post("/api/demo/load/caseA")
+    assert load_res.status_code == 200
+    case_id = load_res.json()["case_id"]
+
+    res_an = client.post(f"/api/cases/{case_id}/analyze")
+    assert res_an.status_code == 200
+    rep = res_an.json()
+    assert rep["band"] == "HIGH"
+    assert rep["signature"] is not None
+
+    docs_res = client.get("/docs")
+    assert docs_res.status_code == 200
+    assert "cdn.jsdelivr.net" in docs_res.headers.get("content-security-policy", "")
+
+
+def test_sdk_audit_directory_populates_dihedral_hashes():
+    from pathlib import Path
+    from shadowproof.core.engine import audit_directory
+
+    rep = audit_directory(Path("demo_data/caseA"), offline=True)
+    photos = [e for e in rep.evidence if e.kind == "photo"]
+    assert len(photos) >= 1
+    assert photos[0].dihedral_hashes is not None
+    assert len(photos[0].dihedral_hashes) == 8
+    assert photos[0].dhash is not None
 
 
 def test_import_zip_and_zip_slip_guard():
@@ -102,3 +131,16 @@ def test_bearer_auth_and_security_headers(monkeypatch):
     assert "content-security-policy" in res_health.headers
     res_ok = client.get("/api/cases", headers={"Authorization": "Bearer secret-token-123"})
     assert res_ok.status_code == 200
+    assert "worker-src 'self' blob:" in res_ok.headers.get("content-security-policy", "")
+
+    # Bad JSON in case.json inside zip -> 400 (not 500)
+    bad_json_buf = io.BytesIO()
+    with zipfile.ZipFile(bad_json_buf, "w") as zf:
+        zf.writestr("__MACOSX/._case.json", b"\x00\x05\x16\x07")
+        zf.writestr("case.json", b"{not valid json")
+    res_bad_json = client.post(
+        "/api/cases/import-zip",
+        files={"file": ("corrupt.zip", bad_json_buf.getvalue(), "application/zip")},
+        headers={"Authorization": "Bearer secret-token-123"},
+    )
+    assert res_bad_json.status_code == 400

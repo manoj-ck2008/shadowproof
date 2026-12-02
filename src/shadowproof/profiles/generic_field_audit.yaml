@@ -1,0 +1,24 @@
+profile_id: generic_field_audit
+display_name: "Generic OSINT & Field Evidence Audit"
+jurisdiction: "Global / Neutral Open-Source Investigation"
+default_timezone: "UTC"
+weather_enabled: false
+regulatory_notes: >
+  Domain-agnostic physical evidence screening profile aligned with the Berkeley Protocol
+  on Digital Open Source Investigations (light/solar geometry, duplicates, spatial velocity, C2PA).
+screening_note: "Screening threshold, not a legal or forensic standard."
+enabled_checks:
+  - metadata
+  - editing
+  - sun_scene
+  - weather_scene
+  - duplicate
+  - geo
+  - provenance
+geo:
+  plant_pass_m: 500
+  plant_warn_m: 2000
+  speed_warn_kmh: 100
+  speed_fail_kmh: 150
+  min_leg_seconds: 60
+  road_tortuosity_factor: 1.25

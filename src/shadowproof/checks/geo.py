@@ -251,10 +251,12 @@ def check_geo(
         p1 = geotagged_timed[i]
         p2 = geotagged_timed[i + 1]
 
-        assert p1.exif is not None and p2.exif is not None
-        assert p1.exif.taken_local is not None and p2.exif.taken_local is not None
-        assert p1.exif.lat is not None and p1.exif.lon is not None
-        assert p2.exif.lat is not None and p2.exif.lon is not None
+        if p1.exif is None or p2.exif is None:
+            continue
+        if p1.exif.taken_local is None or p2.exif.taken_local is None:
+            continue
+        if p1.exif.lat is None or p1.exif.lon is None or p2.exif.lat is None or p2.exif.lon is None:
+            continue
         dt_sec = (p2.exif.taken_local - p1.exif.taken_local).total_seconds()
         dist_km = haversine_km(p1.exif.lat, p1.exif.lon, p2.exif.lat, p2.exif.lon)
         road_km = dist_km * t.road_tortuosity_factor

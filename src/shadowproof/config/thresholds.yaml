@@ -1,0 +1,32 @@
+screening_note: "Screening threshold, not a legal or forensic standard."
+sun:
+  day_min_elev_deg: -0.833
+  twilight_min_elev_deg: -6.0
+  ai_min_confidence: 0.7
+geo:
+  plant_pass_m: 150
+  plant_warn_m: 500
+  speed_warn_kmh: 80
+  speed_fail_kmh: 120
+  min_leg_seconds: 60
+duplicate:
+  same_max_bits: 6
+  near_max_bits: 12
+slip:
+  tolerance_kg: 20
+tonnage:
+  pass_rel: 0.05
+  warn_rel: 0.15
+capacity:
+  pass_below: 0.85
+  fail_above: 1.0
+editing:
+  modified_gap_seconds: 60
+  editor_keywords: [photoshop, lightroom, gimp, snapseed, canva, picsart, pixlr, affinity, paint.net]
+band:
+  high_min_inconsistencies: 2
+  review_min_warnings: 2
+labels:
+  LOW: "No material inconsistency detected"
+  REVIEW: "Review recommended"
+  HIGH: "Priority review"

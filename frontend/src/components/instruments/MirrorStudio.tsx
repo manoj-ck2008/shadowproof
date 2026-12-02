@@ -15,13 +15,17 @@ export const MirrorStudio: React.FC<MirrorStudioProps> = ({ caseId, pair }) => {
 
   const leftEvId = String(pair?.a || '');
   const rightRaw = String(pair?.b || '');
-  const isPrior = pair?.kind === 'prior_claim' || rightRaw.includes(':');
-  const rightEvId = rightRaw.includes(':') ? rightRaw.split(':')[1] : rightRaw;
+  const hasColon = rightRaw.includes(':');
+  const [rightCaseId, parsedRightEv] = hasColon ? rightRaw.split(':', 2) : ['', rightRaw];
+  const isSeedPool =
+    rightCaseId === 'seed_pool_prior_claim_992' ||
+    parsedRightEv === 'P_HISTORICAL_01' ||
+    parsedRightEv === 'P_HIST_01';
 
   const leftUrl = getEvidenceFileUrl(caseId, leftEvId);
-  const rightUrl = isPrior
-    ? getDemoPoolImageUrl(rightEvId)
-    : getEvidenceFileUrl(caseId, rightEvId);
+  const rightUrl = isSeedPool
+    ? getDemoPoolImageUrl(parsedRightEv)
+    : getEvidenceFileUrl(hasColon && rightCaseId ? rightCaseId : caseId, parsedRightEv);
 
   return (
     <div
@@ -99,7 +103,7 @@ export const MirrorStudio: React.FC<MirrorStudioProps> = ({ caseId, pair }) => {
                 className="absolute right-2 top-2 rounded px-1.5 py-0.5 font-mono text-[10px]"
                 style={{ backgroundColor: 'rgba(9,13,22,0.75)', color: '#F8FAFC' }}
               >
-                Match: {rightEvId} {flipPreview ? '(flipped)' : ''}
+                Match: {parsedRightEv} {flipPreview ? '(flipped)' : ''}
               </div>
             </div>
           ) : (
@@ -118,7 +122,7 @@ export const MirrorStudio: React.FC<MirrorStudioProps> = ({ caseId, pair }) => {
                   style={{ transform: flipPreview ? 'scaleX(-1)' : undefined }}
                 />
                 <div className="px-2 py-1 font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                  Match: {rightEvId} {flipPreview ? '(mirrored)' : ''}
+                  Match: {parsedRightEv} {flipPreview ? '(mirrored)' : ''}
                 </div>
               </div>
             </div>

@@ -71,11 +71,9 @@ def cmd_run(args: argparse.Namespace) -> int:
         sys.executable,
         "-m",
         "uvicorn",
-        "app.main:app",
-        "--app-dir",
-        "backend",
+        "shadowproof.api.main:app",
         "--host",
-        "0.0.0.0",
+        "127.0.0.1",
         "--port",
         port,
     ]
@@ -86,7 +84,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def cmd_test(args: argparse.Namespace) -> int:
     """Run pytest test suite."""
-    pytest_args = [sys.executable, "-m", "pytest", "backend/tests", "-q"]
+    pytest_args = [sys.executable, "-m", "pytest", "-q"]
     if args.extra:
         pytest_args.extend(args.extra)
     return run_cmd(pytest_args)

@@ -7,7 +7,11 @@ from shadowproof.core.paths import get_root_dir
 from shadowproof.crypto.signing import Ed25519Signer
 from shadowproof.storage.sqlite_repo import SQLiteCaseRepository
 
-_DATA_DIR = Path(os.environ.get("SHADOWPROOF_DATA_DIR", str(get_root_dir() / "data")))
+_DATA_DIR = Path(
+    os.environ.get("SHADOWPROOF_DATA_DIR")
+    or os.environ.get("DATA_DIR")
+    or str(get_root_dir() / "data")
+)
 store = SQLiteCaseRepository(data_dir=_DATA_DIR)
 
 

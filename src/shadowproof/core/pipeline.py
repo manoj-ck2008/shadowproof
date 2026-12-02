@@ -267,6 +267,7 @@ async def analyze_case(
     thresholds: AppThresholds | None = None,
     profile: ForensicProfile | None = None,
     registry: PluginRegistry | None = None,
+    signer: Any = None,
 ) -> CaseReport:
     """Run full forensic pre-audit pipeline on a claim."""
     start_time = time.perf_counter()
@@ -395,6 +396,11 @@ async def analyze_case(
     rep_hash = compute_report_hash(report_dict)
     draft_report.report_hash = rep_hash
     report_dict["report_hash"] = rep_hash
+
+    if signer is not None and hasattr(signer, "sign_hash"):
+        sig = signer.sign_hash(rep_hash, canon_version=draft_report.canon_version or "jcs-rfc8785-v1")
+        draft_report.signature = sig
+        report_dict["signature"] = sig.model_dump(mode="json")
 
     store.save_report(case_id, report_dict, rep_hash)
 

@@ -1,0 +1,30 @@
+profile_id: battery_epr
+display_name: "Battery EPR & Black Mass Recovery"
+jurisdiction: "India (Battery Waste Management Rules, 2022) / EU Battery Regulation"
+default_timezone: "Asia/Kolkata"
+weather_enabled: false
+regulatory_notes: >
+  Screening profile for Li-ion and lead-acid battery recycling claims, combining physical
+  evidence consistency, hydrometallurgical/shredding power checks, and C2PA provenance.
+screening_note: "Screening threshold, not a legal or forensic standard."
+enabled_checks:
+  - metadata
+  - editing
+  - sun_scene
+  - duplicate
+  - geo
+  - slip_math
+  - tonnage_match
+  - capacity
+  - energy_balance
+  - continuity
+  - provenance
+energy_bounds:
+  mechanical_shredding:
+    fail_below_kwh_per_t: 40.0
+    warn_below_kwh_per_t: 80.0
+    warn_above_kwh_per_t: 600.0
+  pcb_recovery:
+    fail_below_kwh_per_t: 80.0
+    warn_below_kwh_per_t: 150.0
+    warn_above_kwh_per_t: 1000.0

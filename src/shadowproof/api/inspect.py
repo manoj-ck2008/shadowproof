@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageOps
 from pydantic import BaseModel
 
-from shadowproof.api.state import store
+from shadowproof.api.state import get_operator_signer, store
 from shadowproof.checks.shadow_caliper import evaluate_shadow_caliper
 from shadowproof.core.pipeline import analyze_case
 from shadowproof.observers.factory import ObserverChainFactory
@@ -100,8 +100,9 @@ async def submit_auditor_override(case_id: str, evidence_id: str, req: OverrideR
     )
 
     observer = ObserverChainFactory.from_env(store=store)
+    signer, _ = get_operator_signer()
     async with store.get_lock(case_id):
-        updated_report = await analyze_case(case_id, store, observer)
+        updated_report = await analyze_case(case_id, store, observer, signer=signer)
     return updated_report.model_dump(mode="json")
 
 

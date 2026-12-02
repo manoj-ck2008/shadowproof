@@ -11,6 +11,7 @@ from shadowproof.observers.cache import DiskAICache
 from shadowproof.observers.prompts import PROMPT_VERSION
 
 router = APIRouter()
+well_known_router = APIRouter()
 
 
 @router.get("/health")
@@ -80,7 +81,7 @@ async def get_config():
     }
 
 
-@router.get("/.well-known/shadowproof-pubkey.pem")
+@well_known_router.get("/.well-known/shadowproof-pubkey.pem")
 async def well_known_pubkey():
     """Expose operator Ed25519 public key PEM for offline bundle verification."""
     _, pub_pem = get_operator_signer()

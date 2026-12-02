@@ -5,7 +5,7 @@ from typing import Any
 from pydantic import BaseModel
 import yaml
 
-from shadowproof.core.paths import get_root_dir
+from shadowproof.core.paths import get_package_dir, get_root_dir
 
 
 class SunThresholds(BaseModel):
@@ -91,6 +91,8 @@ class AppThresholds(BaseModel):
 
 def load_thresholds(config_path: Path | None = None) -> AppThresholds:
     path = config_path or (get_root_dir() / "config" / "thresholds.yaml")
+    if not path.exists():
+        path = get_package_dir() / "config" / "thresholds.yaml"
     if path.exists():
         with open(path, "r", encoding="utf-8") as f:
             raw = yaml.safe_load(f) or {}
@@ -100,6 +102,8 @@ def load_thresholds(config_path: Path | None = None) -> AppThresholds:
 
 def load_weights(weights_path: Path | None = None) -> dict[str, Any]:
     path = weights_path or (get_root_dir() / "config" / "weights.yaml")
+    if not path.exists():
+        path = get_package_dir() / "config" / "weights.yaml"
     if path.exists():
         with open(path, "r", encoding="utf-8") as f:
             raw = yaml.safe_load(f) or {}

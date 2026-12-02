@@ -8,7 +8,7 @@ import tempfile
 import uuid
 import zipfile
 
-from shadowproof.checks.duplicate import compute_image_phashes
+from shadowproof.checks.duplicate import compute_dihedral_hashes
 from shadowproof.checks.metadata import extract_exif
 from shadowproof.core.models import Case, CaseReport, Evidence, SlipFields
 from shadowproof.core.pipeline import analyze_case
@@ -86,7 +86,9 @@ class ForensicEngine:
             saved = self.store.save_file(case_id, ev_id, p.suffix.lower(), file_bytes)
             sha = compute_file_sha256(saved)
             exif_info = extract_exif(saved) if kind == "photo" else None
-            phash, phash_m = compute_image_phashes(saved) if kind == "photo" else (None, None)
+            dihedral_vals, dhash_val = compute_dihedral_hashes(saved) if kind == "photo" else (None, None)
+            phash = dihedral_vals[0] if dihedral_vals else None
+            phash_m = dihedral_vals[4] if dihedral_vals else None
             slip_fields = None
             slip_source = None
             sidecar = p.with_suffix(".json")
@@ -103,6 +105,8 @@ class ForensicEngine:
                     sha256=sha,
                     phash=phash,
                     phash_mirror=phash_m,
+                    dihedral_hashes=dihedral_vals,
+                    dhash=dhash_val,
                     exif=exif_info,
                     slip=slip_fields,
                     slip_source=slip_source,  # type: ignore[arg-type]
@@ -132,7 +136,12 @@ def audit_directory(
                     if not str(dest).startswith(str(extract_dir.resolve())):
                         raise ValueError(f"Unsafe zip path: {member.filename}")
                 zf.extractall(extract_dir)
-            return engine.audit_directory(extract_dir, profile_id=profile_id)
+            target_dir = extract_dir
+            if not (extract_dir / "case.json").exists():
+                subdirs = [d for d in extract_dir.iterdir() if d.is_dir() and d.name != "__MACOSX"]
+                if len(subdirs) == 1:
+                    target_dir = subdirs[0]
+            return engine.audit_directory(target_dir, profile_id=profile_id)
         return engine.audit_directory(target, profile_id=profile_id)
 
 

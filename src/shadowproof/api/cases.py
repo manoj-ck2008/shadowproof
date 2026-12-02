@@ -115,6 +115,8 @@ async def import_case_zip(
             rel = Path(info.filename)
             if rel.is_absolute() or ".." in rel.parts:
                 raise HTTPException(status_code=400, detail=f"Unsafe path in ZIP archive: {info.filename}")
+            if "__MACOSX" in rel.parts or rel.name.startswith("._"):
+                continue
             total_uncompressed += info.file_size
             if total_uncompressed > MAX_ZIP_UNCOMPRESSED_BYTES:
                 raise HTTPException(status_code=400, detail="Uncompressed ZIP payload exceeds 100 MB limit")
@@ -142,7 +144,10 @@ async def import_case_zip(
         for info, rel in safe_entries:
             data_bytes = zf.read(info.filename)
             if rel.name == "case.json":
-                parsed_meta = json.loads(data_bytes.decode("utf-8"))
+                try:
+                    parsed_meta = json.loads(data_bytes.decode("utf-8"))
+                except Exception:
+                    raise HTTPException(status_code=400, detail="Invalid JSON in case.json inside ZIP archive")
                 parsed_meta.update({"id": case_id, "origin": "user"})
                 meta.update(parsed_meta)
             elif rel.suffix.lower() == ".json":
@@ -281,6 +286,20 @@ async def upload_evidence(
     return new_evidence
 
 
+@router.post("/cases/{case_id}/analyze")
+async def analyze_case_sync(case_id: str):
+    """Run synchronous forensic analysis on a case and return signed CaseReport JSON."""
+    case = store.get_case(case_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+
+    observer = ObserverChainFactory.from_env(store=store)
+    signer, _ = get_operator_signer()
+    async with store.get_lock(case_id):
+        report = await analyze_case(case_id, store, observer, signer=signer)
+    return report.model_dump(mode="json")
+
+
 @router.get("/cases/{case_id}/analyze/stream")
 async def analyze_stream(case_id: str, request: Request):
     """Run forensic analysis and stream SSE updates with sequence IDs, heartbeat, and disconnect cancel."""
@@ -289,6 +308,7 @@ async def analyze_stream(case_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Case not found")
 
     observer = ObserverChainFactory.from_env(store=store)
+    signer, _ = get_operator_signer()
 
     async def event_generator():
         queue: asyncio.Queue = asyncio.Queue()
@@ -302,12 +322,7 @@ async def analyze_stream(case_id: str, request: Request):
         async def worker():
             try:
                 async with store.get_lock(case_id):
-                    report = await analyze_case(case_id, store, observer, emit)
-                    signer, _ = get_operator_signer()
-                    sig = signer.sign_hash(report.report_hash, canon_version=report.canon_version or "jcs-rfc8785-v1")
-                    rep_dict = report.model_dump(mode="json")
-                    rep_dict["signature"] = sig.model_dump(mode="json")
-                    store.save_report(case_id, rep_dict, report.report_hash)
+                    await analyze_case(case_id, store, observer, emit, signer=signer)
             except asyncio.CancelledError:
                 raise
             except Exception as e:

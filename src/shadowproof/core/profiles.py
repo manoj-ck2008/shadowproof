@@ -6,7 +6,7 @@ from pydantic import Field
 import yaml
 
 from shadowproof.core.config import AppThresholds, EnergyBounds, load_weights
-from shadowproof.core.paths import get_root_dir
+from shadowproof.core.paths import get_package_dir, get_root_dir
 
 
 def _default_energy_bounds() -> dict[str, EnergyBounds]:
@@ -52,7 +52,12 @@ class ForensicProfile(AppThresholds):
 
 
 def _profiles_dir(profiles_dir: Path | None = None) -> Path:
-    return profiles_dir or (get_root_dir() / "profiles")
+    if profiles_dir is not None:
+        return profiles_dir
+    root_profiles = get_root_dir() / "profiles"
+    if root_profiles.exists():
+        return root_profiles
+    return get_package_dir() / "profiles"
 
 
 def load_profile(profile_id: str = "ewaste_cpcb_in", profiles_dir: Path | None = None) -> ForensicProfile:

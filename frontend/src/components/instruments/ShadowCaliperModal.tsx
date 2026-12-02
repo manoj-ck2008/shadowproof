@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { RotateCcw, Ruler, X } from 'lucide-react';
 import { evaluateShadowCaliper, getEvidenceFileUrl } from '../../api';
@@ -27,6 +27,12 @@ export const ShadowCaliperModal: React.FC<ShadowCaliperModalProps> = ({
   const [result, setResult] = useState<CaliperResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPoints([]);
+    setResult(null);
+    setError(null);
+  }, [evidenceId, caseId]);
 
   const stepLabels = [
     'Click 1: Base of vertical object',

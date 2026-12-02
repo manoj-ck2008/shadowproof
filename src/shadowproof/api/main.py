@@ -82,10 +82,17 @@ async def request_context_and_security_middleware(request: Request, call_next):
     response.headers["X-Request-ID"] = req_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
-    response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
-        "script-src 'self' 'unsafe-inline'; connect-src 'self'"
-    )
+    if request.url.path in ("/docs", "/docs/oauth2-redirect", "/redoc"):
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob: https://fastapi.tiangolo.com; "
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; connect-src 'self'"
+        )
+    else:
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+            "script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self'"
+        )
     logger.info(
         "http_request",
         request_id=req_id,
@@ -98,7 +105,7 @@ async def request_context_and_security_middleware(request: Request, call_next):
 
 
 app.include_router(health.router, prefix="/api", tags=["health"])
-app.include_router(health.router, tags=["well-known"])
+app.include_router(health.well_known_router, tags=["well-known"])
 app.include_router(demo.router, prefix="/api", tags=["demo"])
 app.include_router(cases.router, prefix="/api", tags=["cases"])
 app.include_router(inspect_api.router, prefix="/api", tags=["inspect"])
@@ -111,6 +118,11 @@ if FRONTEND_DIST.exists():
     async def serve_spa(full_path: str, request: Request):
         if full_path.startswith("api/") or full_path.startswith("verify/"):
             return HTMLResponse(status_code=404, content="Not found")
+        if full_path:
+            candidate = (FRONTEND_DIST / full_path).resolve()
+            dist_resolved = FRONTEND_DIST.resolve()
+            if candidate.is_file() and candidate.is_relative_to(dist_resolved):
+                return FileResponse(str(candidate))
         index_file = FRONTEND_DIST / "index.html"
         if index_file.exists():
             return FileResponse(str(index_file))

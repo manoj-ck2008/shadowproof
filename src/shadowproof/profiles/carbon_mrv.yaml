@@ -1,0 +1,26 @@
+profile_id: carbon_mrv
+display_name: "Carbon MRV & Biochar / Forestry Field Audit"
+jurisdiction: "Global Voluntary Carbon / Article 6 MRV"
+default_timezone: "UTC"
+weather_enabled: true
+regulatory_notes: >
+  Monitoring, Reporting, and Verification (MRV) physical screening for field verification photos,
+  geofenced project polygons, weather irradiance plausibility, and C2PA capture provenance.
+screening_note: "Screening threshold, not a legal or forensic standard."
+enabled_checks:
+  - metadata
+  - editing
+  - sun_scene
+  - weather_scene
+  - duplicate
+  - geo
+  - slip_math
+  - tonnage_match
+  - provenance
+geo:
+  plant_pass_m: 300
+  plant_warn_m: 1500
+  speed_warn_kmh: 90
+  speed_fail_kmh: 130
+  min_leg_seconds: 60
+  road_tortuosity_factor: 1.25

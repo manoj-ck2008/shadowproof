@@ -1,6 +1,5 @@
 site_name: SHADOWPROOF
 site_description: Offline-first physical and documentary consistency screening engine
-site_url: https://github.com/shadowproof/shadowproof
 theme:
   name: material
   palette:
