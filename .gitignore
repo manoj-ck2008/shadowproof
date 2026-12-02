@@ -30,8 +30,8 @@ htmlcov/
 
 # Environment & Data
 .env
-data/
-!data/.gitkeep
+/data/
+!/data/.gitkeep
 
 # Node & Frontend
 node_modules/
