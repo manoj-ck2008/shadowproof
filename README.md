@@ -2,21 +2,24 @@
 
 **Don't trust the certificate. Check the shadow.**
 
+[![CI](https://github.com/manoj-ck2008/shadowproof/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/manoj-ck2008/shadowproof/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/manoj-ck2008/shadowproof/badge)](https://scorecard.dev/viewer/?uri=github.com/manoj-ck2008/shadowproof)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Offline Air-Gapped](https://img.shields.io/badge/Mode-Offline%20Zero--Key-10B981.svg)](docs/BENCHMARKS.md)
 [![RFC 8785 + Ed25519](https://img.shields.io/badge/Integrity-RFC%208785%20%2B%20Ed25519-6366F1.svg)](docs/ARCHITECTURE.md)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/manoj-ck2008/shadowproof/blob/main/notebooks/shadowproof_colab.ipynb)
 
-**SHADOWPROOF** is an open-source, offline-first physical and documentary consistency screening engine for Extended Producer Responsibility (EPR), carbon MRV, and field inspection evidence bundles.
+**SHADOWPROOF** is an open-source, offline-first forensic screening engine that verifies whether field photos, weighbridge slips, facility energy logs, GPS claims, and provenance metadata can physically coexist, with zero API keys required.
 
-Every check tests whether two independently sourced claims can physically coexist while enforcing strict separation between probabilistic AI/OCR sensors (`Observer` protocol) and deterministic Python evaluators.
+Designed for **OSINT verification**, **carbon MRV**, **Extended Producer Responsibility (EPR)**, and **field inspection evidence bundles**, SHADOWPROOF enforces a strict architectural firewall between probabilistic AI/OCR sensors (`Observer` protocol) and deterministic Python evaluators.
 
 ## Why SHADOWPROOF?
 
-- **Physical Reality Over Paperwork:** Cross-checks `Astral` solar altitude/azimuth against camera clocks, weighbridge `gross - tare = net` conservation, facility electricity intensity (`kWh/t`), road transit speeds (`1.25x` tortuosity), 8-way dihedral perceptual image reuse, and `C2PA` Content Credentials.
-- **Strict Epistemic Humility:** Missing evidence emits `info`, heuristic readings cap at `warn`, and accusatory vocabulary is prevented at CI via AST checks ([test_language.py](backend/tests/test_language.py)).
-- **Air-Gapped & Privacy-Preserving:** Core forensic checks run strictly offline with zero API keys; optional AI vision supports air-gapped **Ollama**, OpenAI-compatible **vLLM**, local CPU **RapidOCR**, or Gemini.
-- **Portable Cryptographic Proof:** Hashes reports through **RFC 8785 (JCS)**, signs with **Ed25519**, and exports self-verifying `.spbundle.zip` archives and vector PDFs.
+- **Physical Reality Over Paperwork:** Cross-checks `Astral` solar altitude/azimuth against camera clocks, weighbridge `gross - tare = net` conservation, facility electricity intensity (`kWh/t`), road transit speeds (`1.25x` tortuosity), 8-way dihedral perceptual image reuse (`D4` pHash + dHash + BKTree + ORB RANSAC), and `C2PA` Content Credentials.
+- **Strict Epistemic Humility:** Missing evidence emits `info`, heuristic readings cap at `warn`, and accusatory vocabulary is blocked in CI via AST checks ([test_language.py](backend/tests/test_language.py)).
+- **Air-Gapped & Privacy-Preserving:** All 12 core forensic checks run strictly offline with zero API keys. Optional AI/OCR sensors support air-gapped **Ollama**, OpenAI-compatible **vLLM**, local CPU **RapidOCR**, or Gemini.
+- **Portable Cryptographic Proof:** Canonicalizes reports with **RFC 8785 (JCS)**, signs with **Ed25519**, and exports tamper-evident `.spbundle.zip` verification archives and vector PDFs.
 
 ## Five Forensic Pillars (12 Deterministic Checks)
 
@@ -31,22 +34,34 @@ Evidence Bundle (.jpg / .png / slips / case.json)
 
 ## 30-Second Quickstart (Zero API Keys)
 
+Core offline forensic CLI, Python SDK, and FastAPI workstation:
+
 ```bash
 python -m venv .venv
 source .venv/bin/activate  # Windows: .\.venv\Scripts\activate
 pip install -r requirements.txt
-pip install -e ".[all,dev]"
+pip install -e .
+
+# Optional extras (C2PA, PDF signatures, local RapidOCR, MCP agent server, Gemini, dev tools):
+# pip install -e ".[all,dev]"
 
 # Launch workstation API & UI (serves built frontend + OpenAPI /docs)
 shadowproof serve --host 127.0.0.1 --port 8000
 ```
 
-Try the CLI on committed calibration fixtures:
+Run the CLI against the committed calibration fixtures and inspect the self-verifying bundle:
 
 ```bash
 shadowproof profiles list
 shadowproof audit demo_data/caseA --profile ewaste_cpcb_in --bundle out/caseA.spbundle.zip --offline
 shadowproof verify out/caseA.spbundle.zip
+```
+
+Observed CLI output on `demo_data/caseA`:
+
+```text
+Band: HIGH (Priority review) | Material inconsistencies: 4 | Warnings: 0 | Hash: f52c5f5a4f05b5cd...
+Verification: VALID | Hash: f52c5f5a4f05b5cdfdd64921e2ce77a7a0a235c0c557757f069cafcc031a7d29
 ```
 
 Python SDK usage:
@@ -64,6 +79,20 @@ MCP Agent Server (`stdio`):
 ```bash
 shadowproof-mcp
 ```
+
+## Calibration Benchmarks & Research Artifacts
+
+Reproducible offline fixture suite (`python benchmarks/run_benchmarks.py --offline`, 13/13 assertions passing):
+
+| Fixture | Expected Outcome | Offline Latency | Scenario |
+| :--- | :--- | :--- | :--- |
+| `caseA` | `HIGH` (4 fails: `duplicate`, `geo`, `slip_math`, `sun_scene`) | `599.81 ms` | Multi-pillar anomaly cluster |
+| `caseB` | `LOW` (0 fails, 0 warns) | `305.48 ms` | Clean physical & documentary alignment |
+| `caseC` | `REVIEW` (0 fails, 4 warns) | `474.91 ms` | Low-elevation twilight boundary zone |
+| `caseD` | `REVIEW` (1 fail: `energy_balance`) | `128.21 ms` | C2PA credentialed capture + electricity balance floor |
+
+- **Try in browser:** Open [notebooks/shadowproof_colab.ipynb](notebooks/shadowproof_colab.ipynb) for an interactive zero-setup walkthrough.
+- **Methodology & Security:** Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/METHODOLOGY.md](docs/METHODOLOGY.md), [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md), and the JOSS-format paper in [paper/paper.md](paper/paper.md).
 
 Frontend development & verification:
 

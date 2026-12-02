@@ -11,7 +11,7 @@
       "band": "HIGH",
       "fails": 4,
       "warns": 0,
-      "wall_ms": 585.39,
+      "wall_ms": 599.81,
       "failing_ids": [
         "duplicate",
         "geo",
@@ -27,7 +27,7 @@
       "band": "LOW",
       "fails": 0,
       "warns": 0,
-      "wall_ms": 294.53,
+      "wall_ms": 305.48,
       "failing_ids": [],
       "ok": true,
       "notes": []
@@ -38,7 +38,7 @@
       "band": "REVIEW",
       "fails": 0,
       "warns": 4,
-      "wall_ms": 464.67,
+      "wall_ms": 474.91,
       "failing_ids": [],
       "ok": true,
       "notes": []
@@ -49,7 +49,7 @@
       "band": "REVIEW",
       "fails": 1,
       "warns": 0,
-      "wall_ms": 128.74,
+      "wall_ms": 128.21,
       "failing_ids": [
         "energy_balance"
       ],
