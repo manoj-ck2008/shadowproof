@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 from shadowproof.checks.common import step_calc, step_input, step_result, step_rule
-from shadowproof.core.models import Case, CheckResult, Evidence, Step
+from shadowproof.core.models import Case, CheckResult, Evidence, Status, Step
 
 _PLATE_RE = re.compile(r"\b([A-Z]{2})[\s-]?([0-9OI]{1,2})[\s-]?([A-Z01]{0,3})[\s-]?([0-9OI]{4})\b")
 
@@ -177,6 +177,7 @@ def check_continuity(
         step_rule("Duplicate slip serials across or within claims trigger fail; plate/load mismatches trigger warn.")
     )
 
+    status: Status
     if fail_reasons:
         status = "fail"
         title = "Duplicate weighbridge slip serial detected"

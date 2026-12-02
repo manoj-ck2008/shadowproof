@@ -2,7 +2,6 @@
 
 from pathlib import Path
 import tempfile
-import pytest
 
 from app.ai.cache import DiskAICache
 from app.ai.prompts import PROMPT_VERSION

@@ -1,0 +1,60 @@
+{
+  "schema": "shadowproof.benchmarks.v2",
+  "offline": true,
+  "assertions_passed": 13,
+  "assertions_total": 13,
+  "all_passed": true,
+  "cases": [
+    {
+      "key": "caseA",
+      "label": "Case A (Multi-pillar anomaly cluster)",
+      "band": "HIGH",
+      "fails": 4,
+      "warns": 0,
+      "wall_ms": 585.39,
+      "failing_ids": [
+        "duplicate",
+        "geo",
+        "slip_math",
+        "sun_scene"
+      ],
+      "ok": true,
+      "notes": []
+    },
+    {
+      "key": "caseB",
+      "label": "Case B (Clean physical & documentary alignment)",
+      "band": "LOW",
+      "fails": 0,
+      "warns": 0,
+      "wall_ms": 294.53,
+      "failing_ids": [],
+      "ok": true,
+      "notes": []
+    },
+    {
+      "key": "caseC",
+      "label": "Case C (Low-elevation twilight boundary zone)",
+      "band": "REVIEW",
+      "fails": 0,
+      "warns": 4,
+      "wall_ms": 464.67,
+      "failing_ids": [],
+      "ok": true,
+      "notes": []
+    },
+    {
+      "key": "caseD",
+      "label": "Case D (C2PA credentialed capture + electricity balance floor)",
+      "band": "REVIEW",
+      "fails": 1,
+      "warns": 0,
+      "wall_ms": 128.74,
+      "failing_ids": [
+        "energy_balance"
+      ],
+      "ok": true,
+      "notes": []
+    }
+  ]
+}

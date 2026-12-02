@@ -38,19 +38,21 @@ def analyze_scene_heuristic(image_path: Path) -> SceneAnalysis:
         blue_mask = (h_sky >= 90) & (h_sky <= 130) & (s_sky >= 40) & (v_sky_sub >= 120)
         blue_share = float(np.sum(blue_mask)) / float(sky_height * width)
 
+        from typing import Literal
+        tod: Literal["daylight", "twilight", "night", "unclear"]
         if v_all < 80:
-            time_of_day = "night"
+            tod = "night"
         elif v_sky >= 150 and (blue_share >= 0.20 or v_all >= 130):
-            time_of_day = "daylight"
+            tod = "daylight"
         elif 80 <= v_all < 130:
-            time_of_day = "twilight"
+            tod = "twilight"
         else:
-            time_of_day = "unclear"
+            tod = "unclear"
 
         sky_visible = blue_share >= 0.20 or v_sky >= 160
 
         return SceneAnalysis(
-            time_of_day=time_of_day,
+            time_of_day=tod,
             sky_visible=sky_visible,
             hard_shadows_visible=None,
             artificial_lighting=False,

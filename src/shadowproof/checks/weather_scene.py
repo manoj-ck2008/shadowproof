@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 import httpx
 
-from shadowproof.checks.common import step_assumption, step_calc, step_input, step_result, step_rule
+from shadowproof.checks.common import step_assumption, step_input, step_result, step_rule
 from shadowproof.core.models import CheckResult, Evidence, ExifInfo
 from shadowproof.core.paths import get_root_dir
 
@@ -37,7 +37,7 @@ async def fetch_or_load_weather(
         return None, "disabled_or_offline"
 
     url = "https://archive-api.open-meteo.com/v1/archive"
-    params = {
+    params: dict[str, str | int | float] = {
         "latitude": round(lat, 4),
         "longitude": round(lon, 4),
         "start_date": date_str,

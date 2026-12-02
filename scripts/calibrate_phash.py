@@ -6,7 +6,6 @@ from pathlib import Path
 import sys
 
 import imagehash
-import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
 ROOT_DIR = Path(__file__).resolve().parent.parent

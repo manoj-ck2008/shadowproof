@@ -55,7 +55,7 @@ def check_editing(
             )
         ]
 
-    if time_gap_seconds is not None and time_gap_seconds > t.modified_gap_seconds:
+    if time_gap_seconds is not None and time_gap_seconds > t.modified_gap_seconds and exif.taken_local and exif.modified:
         gap_min = round(time_gap_seconds / 60.0, 1)
         derivation.append(
             step_calc(

@@ -123,7 +123,7 @@ def verify_orb_homography(
     if img1 is None or img2 is None:
         return {"ran": False, "inliers": 0, "good_matches": 0, "inlier_ratio": 0.0}
 
-    orb = cv2.ORB_create(nfeatures=nfeatures)
+    orb = cv2.ORB.create(nfeatures=nfeatures)
     kp1, des1 = orb.detectAndCompute(img1, None)
     kp2, des2 = orb.detectAndCompute(img2, None)
     if des1 is None or des2 is None or len(kp1) < 8 or len(kp2) < 8:
@@ -143,8 +143,8 @@ def verify_orb_homography(
 
     import numpy as np
 
-    src_pts = np.float32([kp1[m.queryIdx].pt for m in good]).reshape(-1, 1, 2)
-    dst_pts = np.float32([kp2[m.trainIdx].pt for m in good]).reshape(-1, 1, 2)
+    src_pts = np.array([kp1[m.queryIdx].pt for m in good], dtype=np.float32).reshape(-1, 1, 2)
+    dst_pts = np.array([kp2[m.trainIdx].pt for m in good], dtype=np.float32).reshape(-1, 1, 2)
     _, mask = cv2.findHomography(src_pts, dst_pts, cv2.RANSAC, 5.0)
     inliers = int(mask.ravel().sum()) if mask is not None else 0
     inlier_ratio = round(inliers / float(len(good)), 3) if good else 0.0

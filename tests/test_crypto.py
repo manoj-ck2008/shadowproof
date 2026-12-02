@@ -1,6 +1,5 @@
 """Tests for RFC 8785 JCS hashing, Ed25519 signing, pyHanko fallback, and .spbundle.zip."""
 
-import io
 import json
 import zipfile
 import pytest

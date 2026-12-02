@@ -1,0 +1,28 @@
+version: "2.0.0"
+note: "Synthetic & archival benchmark corpus evaluating precision, recall, latency, and epistemic neutrality."
+cases:
+  - key: caseA
+    label: "Case A (Multi-pillar anomaly cluster)"
+    expected_band: HIGH
+    expected_min_fails: 4
+    expected_fail_checks:
+      - sun_scene
+      - duplicate
+      - slip_math
+      - geo
+  - key: caseB
+    label: "Case B (Clean physical & documentary alignment)"
+    expected_band: LOW
+    expected_max_fails: 0
+    expected_max_warns: 0
+  - key: caseC
+    label: "Case C (Low-elevation twilight boundary zone)"
+    expected_band_in:
+      - LOW
+      - REVIEW
+    expected_max_fails: 0
+  - key: caseD
+    label: "Case D (C2PA credentialed capture + electricity balance floor)"
+    expected_checks_present:
+      - provenance
+      - energy_balance

@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+title: "SHADOWPROOF: Physical and Documentary Consistency Screening for Environmental Audits"
+message: "If you use SHADOWPROOF in audits, compliance tooling, or research, please cite it using this metadata."
+type: software
+version: "2.0.0"
+license: MIT
+date-released: "2026-12-01"
+authors:
+  - name: "SHADOWPROOF Contributors"
+keywords:
+  - environmental-compliance
+  - extended-producer-responsibility
+  - digital-forensics
+  - solar-geometry
+  - content-credentials
+  - rfc-8785
+abstract: >
+  SHADOWPROOF is a zero-key, offline-first screening engine that cross-checks physical,
+  spatial, thermodynamic, perceptual-hash, and C2PA provenance signals in regulatory
+  and supply-chain photo evidence bundles while maintaining strict epistemic separation
+  between probabilistic sensors and deterministic rules.

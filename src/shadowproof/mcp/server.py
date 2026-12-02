@@ -1,6 +1,6 @@
 """Official MCP Server v2 for SHADOWPROOF deterministic forensic tools."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +36,7 @@ def compute_solar_position(lat: float, lon: float, timestamp_iso: str) -> dict[s
     obs = Observer(latitude=lat, longitude=lon)
     elev = elevation(obs, dt)
     az = azimuth(obs, dt)
-    s = sun(obs, date=dt.date(), tzinfo=dt.tzinfo)
+    s = sun(obs, date=dt.date(), tzinfo=dt.tzinfo or timezone.utc)
     return {
         "lat": lat,
         "lon": lon,

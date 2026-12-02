@@ -5,7 +5,7 @@ import imagehash
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
-from app.checks.duplicate import compute_image_phashes, phash_distance, check_duplicates
+from app.checks.duplicate import phash_distance, check_duplicates
 from app.core.models import Evidence
 from app.core.config import DuplicateThresholds
 

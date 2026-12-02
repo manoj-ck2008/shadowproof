@@ -131,7 +131,7 @@ def test_pipeline_reads_slip_once_only(tmp_store):
     tmp_store.save_case(case)
     buf = io.BytesIO()
     Image.new("RGB", (40, 40), color=(200, 200, 200)).save(buf, format="JPEG")
-    saved = tmp_store.save_file("case_spy", "S1", ".jpg", buf.getvalue())
+    tmp_store.save_file("case_spy", "S1", ".jpg", buf.getvalue())
     tmp_store.save_evidence_list(
         "case_spy",
         [

@@ -7,8 +7,6 @@ for demo cases A, B, and C so that the offline demo runs completely deterministi
 """
 
 import asyncio
-from datetime import datetime, timezone
-import json
 import os
 from pathlib import Path
 import sys

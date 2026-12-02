@@ -1,7 +1,7 @@
 """CPCB Electricity & Energy-Balance check (thermodynamic operating floor)."""
 
 from shadowproof.core.config import EnergyBounds
-from shadowproof.core.models import CheckResult, Step
+from shadowproof.core.models import CheckResult, Status, Step
 from shadowproof.checks.common import step_assumption, step_calc, step_input, step_result, step_rule
 
 DEFAULT_ENERGY_BOUNDS: dict[str, EnergyBounds] = {
@@ -85,6 +85,7 @@ def check_energy_balance(
         "bounds": b.model_dump(),
     }
 
+    status: Status
     if e_spec < b.fail_below_kwh_per_t:
         status = "fail"
         title = "Implied electricity intensity below operating minimum"

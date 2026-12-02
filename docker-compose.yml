@@ -1,0 +1,28 @@
+services:
+  shadowproof:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - OFFLINE_MODE=${OFFLINE_MODE:-true}
+      - SHADOWPROOF_AI_PROVIDER=${SHADOWPROOF_AI_PROVIDER:-auto}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://ollama:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen2.5vl:7b}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}
+    volumes:
+      - shadowproof_data:/app/data
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["local-ai"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  shadowproof_data:
+  ollama_models:

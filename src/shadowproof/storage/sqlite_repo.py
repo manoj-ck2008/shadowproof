@@ -11,7 +11,7 @@ import threading
 from typing import Any
 import uuid
 
-from shadowproof.checks.duplicate import compute_dihedral_hashes, compute_image_phashes
+from shadowproof.checks.duplicate import compute_dihedral_hashes
 from shadowproof.checks.metadata import extract_exif
 from shadowproof.core.models import Case, Evidence, ExifInfo, SlipFields
 from shadowproof.core.paths import get_root_dir
@@ -284,9 +284,9 @@ class SQLiteCaseRepository:
                     if p.exists():
                         return p
                 ext = Path(row["filename"]).suffix
-                p = self.blobs.get_blob_path(row["sha256"], ext)
-                if p:
-                    return p
+                p_blob = self.blobs.get_blob_path(row["sha256"], ext)
+                if p_blob:
+                    return p_blob
         files_dir = self.data_dir / "cases" / case_id / "files"
         if files_dir.exists():
             for p in files_dir.glob(f"{evidence_id}.*"):
@@ -305,9 +305,9 @@ class SQLiteCaseRepository:
                     p = Path(row["thumb_path"])
                     if p.exists():
                         return p
-                p = self.blobs.get_thumbnail_path(row["sha256"])
-                if p:
-                    return p
+                p_thumb = self.blobs.get_thumbnail_path(row["sha256"])
+                if p_thumb:
+                    return p_thumb
         return self.get_file_path(case_id, evidence_id)
 
     def save_report(self, case_id: str, report_data: dict[str, Any], report_hash: str) -> None:
@@ -522,7 +522,7 @@ class SQLiteCaseRepository:
                 continue
 
             ev_id = p.stem
-            is_photo = p.name[0].upper() in ("P", "A", "B", "C")
+            is_photo = p.name[0].upper() in ("P", "A", "B", "C", "D")
             kind = "photo" if is_photo else "slip"
             file_bytes = p.read_bytes()
             saved_path = self.save_file(case_id, ev_id, p.suffix.lower(), file_bytes)

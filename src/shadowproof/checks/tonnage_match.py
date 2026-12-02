@@ -1,6 +1,6 @@
 """Tonnage match check: Reconciles sum of slip net weights against claimed bundle tonnage."""
 
-from shadowproof.core.models import CheckResult, Evidence, Step
+from shadowproof.core.models import CheckResult, Evidence, Status, Step
 from shadowproof.core.config import TonnageThresholds
 from shadowproof.checks.common import step_input, step_calc, step_rule, step_result
 
@@ -67,6 +67,7 @@ def check_tonnage_match(
         ],
     }
 
+    status: Status
     if abs_rel <= t.pass_rel:
         status = "pass"
         title = "Cumulative bundle tonnage matches slips"

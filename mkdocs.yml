@@ -1,0 +1,21 @@
+site_name: SHADOWPROOF
+site_description: Offline-first physical and documentary consistency screening engine
+site_url: https://github.com/shadowproof/shadowproof
+theme:
+  name: material
+  palette:
+    - scheme: slate
+      primary: blue
+      accent: amber
+nav:
+  - Home: README.md
+  - Methodology: docs/METHODOLOGY.md
+  - Benchmarks: docs/BENCHMARKS.md
+  - Threat Model: docs/THREAT_MODEL.md
+  - Architecture: docs/ARCHITECTURE.md
+  - ADRs:
+      - ADR-001 Epistemic Observation vs Judgment: docs/adr/ADR-001.md
+      - ADR-002 Cross-Language RFC 8785 Canonical Digests: docs/adr/ADR-002.md
+      - ADR-003 Dihedral Perceptual Hash and ORB Verification: docs/adr/ADR-003.md
+      - ADR-004 SQLite WAL and Content-Addressed Storage: docs/adr/ADR-004.md
+      - ADR-005 Permissive Public-Good Supply Chain: docs/adr/ADR-005.md

@@ -22,7 +22,8 @@ def _load_cities() -> list[dict[str, Any]]:
     p = get_package_dir() / "data" / "cities_min.json"
     if not p.exists():
         return []
-    return json.loads(p.read_text(encoding="utf-8"))
+    raw: list[dict[str, Any]] = json.loads(p.read_text(encoding="utf-8"))
+    return raw
 
 
 def nearest_place(lat: float, lon: float, max_km: float = 150.0) -> str | None:

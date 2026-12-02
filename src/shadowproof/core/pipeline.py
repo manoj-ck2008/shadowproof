@@ -197,8 +197,10 @@ async def run_safe_check(check_id: str, coro_or_func: Any) -> list[CheckResult]:
     """Execute check with error boundary catching exceptions into an info result."""
     try:
         if asyncio.iscoroutine(coro_or_func):
-            return await coro_or_func
-        return await asyncio.to_thread(coro_or_func)
+            res: list[CheckResult] = await coro_or_func
+            return res
+        res_sync: list[CheckResult] = await asyncio.to_thread(coro_or_func)
+        return res_sync
     except Exception as e:
         return [
             CheckResult(
@@ -296,7 +298,7 @@ async def analyze_case(
     # Determine ordered check IDs: CANON_ORDER filtered by enabled + registered, then any custom plugins
     registered_ids = reg.all_ids()
     enabled_set = set(resolved_profile.enabled_checks)
-    ordered_ids = [cid for cid in CANON_ORDER if cid in enabled_set and cid in registered_ids]
+    ordered_ids: list[str] = [cid for cid in CANON_ORDER if cid in enabled_set and cid in registered_ids]
     for cid in registered_ids:
         if cid not in ordered_ids and (cid in enabled_set or registry is not None):
             ordered_ids.append(cid)
@@ -357,7 +359,9 @@ async def analyze_case(
         },
     )
 
+    from typing import Literal
     sources = [r.source for r in all_results]
+    ai_status: Literal["live", "cached", "heuristic", "off"]
     if "heuristic" in sources:
         ai_status = "heuristic"
     elif "ai_live" in sources:

@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Any
 from PIL import Image
 
-from shadowproof.core.models import CheckResult, Evidence, ExifInfo, Step
-from shadowproof.checks.common import IST, step_input, step_calc, step_assumption, step_result
+from shadowproof.core.models import CheckResult, Evidence, ExifInfo, Status, Step
+from shadowproof.checks.common import step_input, step_calc, step_assumption, step_result
 from shadowproof.checks.timezone import resolve_local_tz
 
 
@@ -109,7 +109,7 @@ def check_metadata(evidence: Evidence) -> list[CheckResult]:
     derivation: list[Step] = []
     derivation.append(step_input(f"Photo {evidence.id} filename: {evidence.filename}"))
 
-    if has_time:
+    if exif.taken_local is not None:
         tz_note = "Offset tag recorded" if not exif.tz_assumed else "No offset tag; timezone assumed"
         derivation.append(
             step_calc(
@@ -127,6 +127,7 @@ def check_metadata(evidence: Evidence) -> list[CheckResult]:
     if exif.software:
         derivation.append(step_input(f"Software metadata tag: {exif.software}"))
 
+    status: Status
     if has_time and has_gps:
         status = "pass"
         title = f"Metadata present for {evidence.id}"

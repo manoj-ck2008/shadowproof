@@ -82,7 +82,7 @@ class GeminiObserver:
                             config=types.GenerateContentConfig(
                                 response_mime_type="application/json",
                                 response_schema=SceneAnalysis,
-                                thinking_config=types.ThinkingConfig(thinking_level=self.thinking_level),
+                                thinking_config=types.ThinkingConfig(thinking_level=self.thinking_level),  # type: ignore[arg-type]
                             ),
                         ),
                         timeout=self.timeout_s,

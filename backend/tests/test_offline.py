@@ -1,17 +1,15 @@
 """Offline hermetic verification tests ensuring complete operation without network access."""
 
 import asyncio
-import os
 import socket
 import time
-from unittest.mock import patch
 import pytest
 from starlette.testclient import TestClient
 
 from app.core.store import CaseStore
 from app.core.pipeline import analyze_case
 from app.ai.client import GeminiObserver
-from app.report.verify import compute_report_hash, verify_report_integrity
+from app.report.verify import verify_report_integrity
 from app.main import app
 
 client = TestClient(app)

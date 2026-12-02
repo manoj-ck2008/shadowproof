@@ -1,7 +1,6 @@
 """Tests for Typer+Rich CLI and MCP Server v2 tools."""
 
 import json
-from pathlib import Path
 from typer.testing import CliRunner
 
 from shadowproof.cli.main import app as cli_app
@@ -11,7 +10,6 @@ from shadowproof.mcp.server import (
     compute_solar_position,
     create_mcp_server,
     inspect_c2pa_credentials,
-    verify_report_bundle,
 )
 
 runner = CliRunner()

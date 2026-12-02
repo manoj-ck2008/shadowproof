@@ -2,14 +2,12 @@
 
 import asyncio
 import json
-from pathlib import Path
 from PIL import Image
 import httpx
 
 from shadowproof.core.models import Case, Evidence
 from shadowproof.observers.cache import DiskAICache
 from shadowproof.observers.factory import ObserverChainFactory
-from shadowproof.observers.human import HumanReviewObserver
 from shadowproof.observers.ollama import OllamaObserver
 from shadowproof.observers.openai_compat import OpenAICompatObserver
 from shadowproof.observers.rapidocr_slip import parse_slip_ocr_text

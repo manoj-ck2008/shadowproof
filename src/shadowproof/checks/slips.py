@@ -1,6 +1,6 @@
 """Slip math check: Weighbridge slip weight arithmetic and date consistency."""
 
-from shadowproof.core.models import CheckResult, Evidence, SlipFields, Step
+from shadowproof.core.models import CheckResult, Evidence, SlipFields, Status, Step
 from shadowproof.core.config import SlipThresholds
 from shadowproof.checks.common import step_input, step_calc, step_rule, step_result
 
@@ -72,6 +72,7 @@ def check_slip_math(
         "slip_no": slip.slip_no,
     }
 
+    status: Status
     if abs_diff > t.tolerance_kg:
         if source in ("ocr_local",) and slip.confidence < 0.75:
             status = "warn"

@@ -18,7 +18,8 @@ class HumanReviewObserver:
     def _find_override(self, case_id: str, evidence_id: str, kind: str) -> dict[str, Any] | None:
         if self.store is None or not hasattr(self.store, "get_overrides"):
             return None
-        for ovr in self.store.get_overrides(case_id):
+        overrides: list[dict[str, Any]] = self.store.get_overrides(case_id)
+        for ovr in overrides:
             if ovr.get("evidence_id") == evidence_id and ovr.get("check_id") == kind:
                 return ovr
         return None

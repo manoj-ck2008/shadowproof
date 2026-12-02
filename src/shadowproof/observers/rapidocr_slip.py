@@ -41,9 +41,12 @@ def _norm_date(raw: str | None) -> str | None:
 def parse_slip_ocr_text(lines: list[str], confidence: float) -> SlipFields:
     """Parse structured weighbridge fields from OCR text lines deterministically."""
     full_text = "\n".join(lines)
-    gross = _to_float(_GROSS_RE.search(full_text).group(1)) if _GROSS_RE.search(full_text) else None
-    tare = _to_float(_TARE_RE.search(full_text).group(1)) if _TARE_RE.search(full_text) else None
-    net = _to_float(_NET_RE.search(full_text).group(1)) if _NET_RE.search(full_text) else None
+    m_gross = _GROSS_RE.search(full_text)
+    m_tare = _TARE_RE.search(full_text)
+    m_net = _NET_RE.search(full_text)
+    gross = _to_float(m_gross.group(1)) if m_gross else None
+    tare = _to_float(m_tare.group(1)) if m_tare else None
+    net = _to_float(m_net.group(1)) if m_net else None
 
     m_date = _DATE_RE.search(full_text)
     m_time = _TIME_RE.search(full_text)

@@ -3,7 +3,6 @@
 from datetime import datetime
 from pydantic import BaseModel
 from typing import Literal, Optional
-import pytest
 
 from app.checks.common import IST
 from app.checks.sun_scene import decide_sun_scene, check_sun_scene

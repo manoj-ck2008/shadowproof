@@ -2,8 +2,6 @@
 
 import asyncio
 import io
-from pathlib import Path
-import pytest
 from pypdf import PdfReader
 from starlette.testclient import TestClient
 

@@ -8,12 +8,10 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageOps
 
 from shadowproof.checks.bktree import BKTree, FastHashIndex
 from shadowproof.checks.duplicate import (
-    check_duplicates,
     compute_dihedral_hashes,
     dihedral_distance,
     verify_orb_homography,
 )
-from shadowproof.core.models import Evidence
 
 
 def _make_textured_scene() -> Image.Image:

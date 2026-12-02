@@ -6,7 +6,7 @@ from typing import Any
 from shadowproof.checks.common import step_assumption, step_calc, step_input, step_result, step_rule
 from shadowproof.checks.geocoder import nearest_place
 from shadowproof.core.config import GeoThresholds
-from shadowproof.core.models import CheckResult, Evidence, ExifInfo, Step
+from shadowproof.core.models import CheckResult, Evidence, ExifInfo, Status, Step
 
 EARTH_RADIUS_KM = 6371.0088
 
@@ -165,6 +165,7 @@ def check_geo(
             ),
         ]
 
+        status: Status
         if inside_poly or dist_m <= t.plant_pass_m:
             status = "pass"
             title = f"Location matches plant for {p.id}"
@@ -214,10 +215,10 @@ def check_geo(
         p for p in photos
         if p.exif and p.exif.lat is not None and p.exif.lon is not None and p.exif.taken_local is not None
     ]
-    geotagged_timed.sort(key=lambda x: x.exif.taken_local)  # type: ignore[arg-type,return-value]
+    geotagged_timed.sort(key=lambda x: x.exif.taken_local)  # type: ignore[arg-type,return-value,union-attr]
 
     legs_data: list[dict[str, Any]] = []
-    worst_leg_status = "pass"
+    worst_leg_status: Status = "pass"
     case_derivation: list[Step] = []
 
     if len(geotagged_timed) < 2:
@@ -250,8 +251,12 @@ def check_geo(
         p1 = geotagged_timed[i]
         p2 = geotagged_timed[i + 1]
 
-        dt_sec = (p2.exif.taken_local - p1.exif.taken_local).total_seconds()  # type: ignore[operator]
-        dist_km = haversine_km(p1.exif.lat, p1.exif.lon, p2.exif.lat, p2.exif.lon)  # type: ignore[arg-type]
+        assert p1.exif is not None and p2.exif is not None
+        assert p1.exif.taken_local is not None and p2.exif.taken_local is not None
+        assert p1.exif.lat is not None and p1.exif.lon is not None
+        assert p2.exif.lat is not None and p2.exif.lon is not None
+        dt_sec = (p2.exif.taken_local - p1.exif.taken_local).total_seconds()
+        dist_km = haversine_km(p1.exif.lat, p1.exif.lon, p2.exif.lat, p2.exif.lon)
         road_km = dist_km * t.road_tortuosity_factor
 
         d1 = _device_signature(p1.exif)
@@ -320,7 +325,7 @@ def check_geo(
     )
 
     if worst_leg_status == "fail":
-        failing_legs = [l for l in legs_data if l["status"] == "fail"]
+        failing_legs = [leg for leg in legs_data if leg["status"] == "fail"]
         f_desc = f"{failing_legs[0]['from']} to {failing_legs[0]['to']} ({failing_legs[0]['kmh']} km/h)"
         case_title = "Implausible travel speed between photo locations"
         case_summary = f"Transit velocity of {f_desc} exceeds physical road limits (> {int(t.speed_fail_kmh)} km/h)."

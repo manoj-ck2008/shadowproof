@@ -1,7 +1,6 @@
 """Tests for hardened FastAPI v2 endpoints: ZIP intake, .spbundle, ELA, overrides, pubkey, auth."""
 
 import io
-import json
 import zipfile
 from fastapi.testclient import TestClient
 

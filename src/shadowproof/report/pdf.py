@@ -427,7 +427,7 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
         story.append(KeepTogether(flowables_for_finding))
 
     # Vector forensic diagrams section
-    chart_flowables = []
+    chart_flowables: list[Any] = []
     for res in results:
         if res.get("id") == "sun_scene" and (res.get("status") in ("fail", "warn") or not chart_flowables):
             d_sun = build_solar_curve_drawing(res)
@@ -517,10 +517,10 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
         if thumb_images:
             story.append(Paragraph("<b>Thumbnails</b>", body_bold))
             story.append(Spacer(1, 2))
-            grid_rows = []
-            row_items = []
+            grid_rows: list[list[Any]] = []
+            row_items: list[Any] = []
             for tid, timg in thumb_images:
-                cell_flowables = [
+                cell_flowables: list[Any] = [
                     timg,
                     Paragraph(f"<font size='7' color='#64748b'>{clean_pdf_text(tid)}</font>", body_style),
                 ]

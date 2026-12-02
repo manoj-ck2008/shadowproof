@@ -1,6 +1,6 @@
 """Capacity check: Compares claimed monthly recycling volume against plant authorised capacity."""
 
-from shadowproof.core.models import CheckResult, Step
+from shadowproof.core.models import CheckResult, Status, Step
 from shadowproof.core.config import CapacityThresholds
 from shadowproof.checks.common import step_input, step_calc, step_rule, step_result
 
@@ -54,6 +54,7 @@ def check_capacity(
         "percentage": pct,
     }
 
+    status: Status
     if ratio < t.pass_below:
         status = "pass"
         title = "Claimed volume within plant capacity"

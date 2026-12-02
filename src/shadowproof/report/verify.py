@@ -3,7 +3,7 @@
 import html
 from typing import Any
 
-from shadowproof.crypto.canonical import compute_canonical_bytes, compute_canonical_hash
+from shadowproof.crypto.canonical import compute_canonical_hash
 
 
 def compute_report_hash(report_dict: dict[str, Any]) -> str:
