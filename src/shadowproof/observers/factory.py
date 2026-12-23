@@ -54,9 +54,11 @@ class ObserverChainFactory:
         elif provider == "heuristic":
             primary = GeminiObserver(offline_mode=True, cache=disk_cache)
         else:
-            # auto: Ollama if OLLAMA_MODEL explicitly requested, else Gemini (with cache & heuristic)
-            if os.environ.get("OLLAMA_MODEL") and not os.environ.get("GEMINI_API_KEY"):
+            # auto: prefer explicit local VLM env vars when no GEMINI_API_KEY is supplied
+            if (os.environ.get("OLLAMA_MODEL") or os.environ.get("OLLAMA_BASE_URL")) and not os.environ.get("GEMINI_API_KEY"):
                 primary = OllamaObserver(offline_mode=off, cache=disk_cache)
+            elif (os.environ.get("OPENAI_BASE_URL") or os.environ.get("OPENAI_MODEL")) and not os.environ.get("GEMINI_API_KEY"):
+                primary = OpenAICompatObserver(offline_mode=off, cache=disk_cache)
             else:
                 primary = GeminiObserver(offline_mode=off, cache=disk_cache)
 

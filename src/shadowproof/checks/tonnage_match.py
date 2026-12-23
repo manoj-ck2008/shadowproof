@@ -13,7 +13,12 @@ def check_tonnage_match(
 ) -> list[CheckResult]:
     """Compare cumulative net tonnage from weighbridge slips against bundle claim."""
     t = thresholds or TonnageThresholds()
-    slips = [e for e in evidence_list if e.kind == "slip" and e.slip and e.slip.net_kg is not None]
+    all_slip_items = [e for e in evidence_list if e.kind == "slip"]
+    slips = [
+        e for e in all_slip_items
+        if e.slip and e.slip.legible and e.slip.net_kg is not None
+    ]
+    illegible_count = len(all_slip_items) - len(slips)
 
     if not slips or claimed_bundle_t <= 0:
         return [
@@ -56,12 +61,18 @@ def check_tonnage_match(
         )
     )
 
+    if illegible_count > 0:
+        derivation.append(
+            step_calc(f"Excluded {illegible_count} illegible or incomplete slip(s) from cumulative net sum.")
+        )
+
     data = {
         "sum_net_kg": sum_net_kg,
         "sum_net_t": round(sum_net_t, 3),
         "claimed_bundle_t": claimed_bundle_t,
         "relative_discrepancy": round(rel, 4),
         "discrepancy_pct": rel_pct,
+        "excluded_illegible_slips": illegible_count,
         "slip_items": [
             {"id": s.id, "net_kg": s.slip.net_kg} for s in slips if s.slip and s.slip.net_kg is not None
         ],

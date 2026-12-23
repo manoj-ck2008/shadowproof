@@ -1,23 +1,10 @@
 """CPCB Electricity & Energy-Balance check (thermodynamic operating floor)."""
 
-from shadowproof.core.config import EnergyBounds
+from shadowproof.core.config import EnergyBounds, default_energy_bounds
 from shadowproof.core.models import CheckResult, Status, Step
 from shadowproof.checks.common import step_assumption, step_calc, step_input, step_result, step_rule
 
-DEFAULT_ENERGY_BOUNDS: dict[str, EnergyBounds] = {
-    "manual_dismantling": EnergyBounds(
-        fail_below_kwh_per_t=2.0, warn_below_kwh_per_t=5.0, warn_above_kwh_per_t=150.0
-    ),
-    "mechanical_shredding": EnergyBounds(
-        fail_below_kwh_per_t=25.0, warn_below_kwh_per_t=55.0, warn_above_kwh_per_t=450.0
-    ),
-    "pcb_recovery": EnergyBounds(
-        fail_below_kwh_per_t=60.0, warn_below_kwh_per_t=120.0, warn_above_kwh_per_t=900.0
-    ),
-    "plastic_extrusion": EnergyBounds(
-        fail_below_kwh_per_t=120.0, warn_below_kwh_per_t=220.0, warn_above_kwh_per_t=1200.0
-    ),
-}
+DEFAULT_ENERGY_BOUNDS: dict[str, EnergyBounds] = default_energy_bounds()
 
 
 def check_energy_balance(
@@ -32,6 +19,7 @@ def check_energy_balance(
 
     if (
         monthly_electricity_kwh is None
+        or monthly_electricity_kwh < 0
         or process_type == "unspecified"
         or claimed_monthly_t <= 0
         or process_type not in bounds_map

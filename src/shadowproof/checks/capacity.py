@@ -14,7 +14,7 @@ def check_capacity(
     """Verify that monthly recycling claims do not exceed authorised plant capacity."""
     t = thresholds or CapacityThresholds()
 
-    if capacity_t_per_month <= 0:
+    if capacity_t_per_month <= 0 or claimed_monthly_t < 0:
         return [
             CheckResult(
                 id="capacity",
@@ -23,10 +23,12 @@ def check_capacity(
                 evidence_ids=[],
                 status="info",
                 title="Plant capacity check skipped",
-                summary="Authorised plant capacity not specified.",
+                summary="Authorised plant capacity not specified or claimed tonnage is negative.",
                 derivation=[
-                    step_input("Plant authorised capacity is unrecorded or zero."),
-                    step_result("Capacity ratio cannot be calculated."),
+                    step_input(
+                        f"Capacity: {capacity_t_per_month}; monthly claim: {claimed_monthly_t}."
+                    ),
+                    step_result("Capacity ratio cannot be calculated from invalid or missing bounds."),
                 ],
                 data={"claimed_monthly_t": claimed_monthly_t, "capacity_t_per_month": capacity_t_per_month},
                 source="deterministic",

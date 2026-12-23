@@ -10,7 +10,8 @@ from shadowproof.observers.schemas import SceneAnalysis
 def analyze_scene_heuristic(image_path: Path) -> SceneAnalysis:
     """Classify lighting using pure computer vision (HSV analysis) without neural networks."""
     try:
-        bgr = cv2.imread(str(image_path))
+        raw_buf = np.fromfile(str(image_path), dtype=np.uint8)
+        bgr = cv2.imdecode(raw_buf, cv2.IMREAD_COLOR) if raw_buf.size else None
         if bgr is None:
             return SceneAnalysis(
                 time_of_day="unclear",
