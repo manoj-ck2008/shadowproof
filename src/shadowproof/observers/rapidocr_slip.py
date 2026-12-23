@@ -1,6 +1,7 @@
 """Air-gapped local CPU OCR weighbridge slip reader (RapidOCR v3, Apache-2.0 PP-OCR models only)."""
 
 import asyncio
+from datetime import datetime
 from pathlib import Path
 import re
 
@@ -9,15 +10,15 @@ from shadowproof.core.models import Evidence, SlipFields
 from shadowproof.observers.schemas import SlipRead
 
 _GROSS_RE = re.compile(
-    r"GROSS\s*(?:WT|WEIGHT)?\s*[:\-]?\s*([0-9,]+(?:\.\d+)?)\s*(KG|KGS|MT|TONS|TONNES|TON|T)?\b",
+    r"GROSS\s*(?:WT|WEIGHT)?\s*(?::|\s-\s|\s)?\s*(-?[0-9,]+(?:\.\d+)?)\s*(KG|KGS|MT|TONS|TONNES|TON|T)?\b",
     re.IGNORECASE,
 )
 _TARE_RE = re.compile(
-    r"TARE\s*(?:WT|WEIGHT)?\s*[:\-]?\s*([0-9,]+(?:\.\d+)?)\s*(KG|KGS|MT|TONS|TONNES|TON|T)?\b",
+    r"TARE\s*(?:WT|WEIGHT)?\s*(?::|\s-\s|\s)?\s*(-?[0-9,]+(?:\.\d+)?)\s*(KG|KGS|MT|TONS|TONNES|TON|T)?\b",
     re.IGNORECASE,
 )
 _NET_RE = re.compile(
-    r"NET\s*(?:WT|WEIGHT)?\s*[:\-]?\s*([0-9,]+(?:\.\d+)?)\s*(KG|KGS|MT|TONS|TONNES|TON|T)?\b",
+    r"NET\s*(?:WT|WEIGHT)?\s*(?::|\s-\s|\s)?\s*(-?[0-9,]+(?:\.\d+)?)\s*(KG|KGS|MT|TONS|TONNES|TON|T)?\b",
     re.IGNORECASE,
 )
 _DATE_RE = re.compile(r"\b(\d{4}[-/]\d{2}[-/]\d{2}|\d{2}[-/]\d{2}[-/]\d{4})\b")
@@ -42,14 +43,19 @@ def _norm_date(raw: str | None) -> str | None:
         return None
     s = raw.replace("/", "-")
     if re.match(r"^\d{4}-\d{2}-\d{2}$", s):
-        return s
+        try:
+            return datetime.strptime(s, "%Y-%m-%d").strftime("%Y-%m-%d")
+        except ValueError:
+            return None
     m = re.match(r"^(\d{2})-(\d{2})-(\d{4})$", s)
     if m:
         p1, p2, y = m.groups()
         n1, n2 = int(p1), int(p2)
-        if n2 > 12 and n1 <= 12:
-            return f"{y}-{p1}-{p2}"
-        return f"{y}-{p2}-{p1}"
+        iso = f"{y}-{p1}-{p2}" if (n2 > 12 and n1 <= 12) else f"{y}-{p2}-{p1}"
+        try:
+            return datetime.strptime(iso, "%Y-%m-%d").strftime("%Y-%m-%d")
+        except ValueError:
+            return None
     return None
 
 

@@ -179,6 +179,7 @@ class CaseReport(BaseModel):
     material_inconsistencies: int
     material_checks: list[str]
     warnings: int
+    triage_score: int = 0
     band: Literal["LOW", "REVIEW", "HIGH"]
     band_label: str
     ai_status: Literal["live", "cached", "heuristic", "off"]

@@ -74,10 +74,10 @@ class SQLiteCaseRepository:
                 entries = json.loads(seed_pool.read_text(encoding="utf-8"))
             except Exception:
                 return
-            existing_count = conn.execute(
-                "SELECT COUNT(*) FROM phash_index WHERE origin = 'seed'"
-            ).fetchone()[0]
-            if existing_count == len(entries) and existing_count > 0:
+            existing_rows = conn.execute(
+                "SELECT phash_d0, phash_d4 FROM phash_index WHERE origin = 'seed'"
+            ).fetchall()
+            if len(existing_rows) == len(entries) and len(existing_rows) > 0:
                 return
             conn.execute("DELETE FROM phash_index WHERE origin = 'seed'")
             for e in entries:
@@ -191,9 +191,15 @@ class SQLiteCaseRepository:
             row = conn.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
             return self._row_to_case(row) if row else None
 
-    def list_cases(self) -> list[Case]:
+    def list_cases(self, limit: int | None = None, offset: int = 0) -> list[Case]:
         with self._db_lock, self._connect() as conn:
-            rows = conn.execute("SELECT * FROM cases ORDER BY created_at DESC").fetchall()
+            if limit is not None:
+                rows = conn.execute(
+                    "SELECT * FROM cases ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                    (int(limit), max(0, int(offset))),
+                ).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM cases ORDER BY created_at DESC").fetchall()
             return [self._row_to_case(r) for r in rows]
 
     def save_evidence_list(self, case_id: str, evidence_list: list[Evidence]) -> None:
@@ -203,7 +209,7 @@ class SQLiteCaseRepository:
                 ext = Path(ev.filename).suffix or ".jpg"
                 blob_p = self.blobs.get_blob_path(ev.sha256, ext)
                 thumb_p = self.blobs.get_thumbnail_path(ev.sha256)
-                pending = self._pending_paths.get((case_id, ev.id))
+                pending = self._pending_paths.pop((case_id, ev.id), None)
                 if pending is not None:
                     if blob_p is None:
                         blob_p = pending[0]
@@ -287,7 +293,8 @@ class SQLiteCaseRepository:
         """Persist raw bytes strictly once in the content-addressed blob store plus a 640px thumbnail."""
         sha, blob_path = self.blobs.put_blob(file_bytes, ext)
         thumb_path = self.blobs.put_thumbnail(sha, file_bytes)
-        self._pending_paths[(case_id, evidence_id)] = (blob_path, thumb_path)
+        with self._db_lock:
+            self._pending_paths[(case_id, evidence_id)] = (blob_path, thumb_path)
         return blob_path
 
     def get_file_path(self, case_id: str, evidence_id: str) -> Path | None:
@@ -396,27 +403,26 @@ class SQLiteCaseRepository:
             ).fetchone()
             return json.loads(row["report_json"]) if row else None
 
+    def _row_to_pool_entry(self, r: sqlite3.Row) -> dict[str, Any]:
+        # Only expose dihedral_hashes when all 8 D4 slots are present; otherwise preserve
+        # exact index meaning via phash (d0) and phash_mirror (d4) so d4 is never misread as rot90.
+        slots = [r[f"phash_d{i}"] for i in range(8)]
+        dihedral = [str(v) for v in slots] if all(v is not None for v in slots) else []
+        return {
+            "case_id": r["case_id"],
+            "evidence_id": r["evidence_id"],
+            "origin": r["origin"],
+            "phash": r["phash_d0"],
+            "phash_mirror": r["phash_d4"],
+            "dihedral_hashes": dihedral,
+            "dhash": r["dhash_d0"],
+            "taken_local": r["taken_local"],
+        }
+
     def get_pool(self) -> list[dict[str, Any]]:
         with self._db_lock, self._connect() as conn:
             rows = conn.execute("SELECT * FROM phash_index").fetchall()
-            out: list[dict[str, Any]] = []
-            for r in rows:
-                dihedral = [
-                    r[f"phash_d{i}"] for i in range(8) if r[f"phash_d{i}"] is not None
-                ]
-                out.append(
-                    {
-                        "case_id": r["case_id"],
-                        "evidence_id": r["evidence_id"],
-                        "origin": r["origin"],
-                        "phash": r["phash_d0"],
-                        "phash_mirror": r["phash_d4"],
-                        "dihedral_hashes": dihedral,
-                        "dhash": r["dhash_d0"],
-                        "taken_local": r["taken_local"],
-                    }
-                )
-            return out
+            return [self._row_to_pool_entry(r) for r in rows]
 
     async def append_to_pool(self, new_entries: list[dict[str, Any]]) -> None:
         async with self._global_lock:
@@ -534,22 +540,7 @@ class SQLiteCaseRepository:
                 """,
                 (exclude_case_id, c0, c1, c2, c3),
             ).fetchall()
-            out: list[dict[str, Any]] = []
-            for r in rows:
-                dihedral = [r[f"phash_d{i}"] for i in range(8) if r[f"phash_d{i}"] is not None]
-                out.append(
-                    {
-                        "case_id": r["case_id"],
-                        "evidence_id": r["evidence_id"],
-                        "origin": r["origin"],
-                        "phash": r["phash_d0"],
-                        "phash_mirror": r["phash_d4"],
-                        "dihedral_hashes": dihedral,
-                        "dhash": r["dhash_d0"],
-                        "taken_local": r["taken_local"],
-                    }
-                )
-            return out
+            return [self._row_to_pool_entry(r) for r in rows]
 
     def save_override(self, override: dict[str, Any]) -> None:
         with self._db_lock, self._connect() as conn:
@@ -632,7 +623,7 @@ class SQLiteCaseRepository:
             slip_source = None
 
             if kind == "photo":
-                exif_info = extract_exif(saved_path)
+                exif_info = extract_exif(saved_path, fallback_tz=case_obj.timezone_iana or "Asia/Kolkata")
                 c2pa_info = extract_c2pa_summary(saved_path)
                 dihedral_vals, dhash_val = compute_dihedral_hashes(saved_path)
                 phash_val, phash_m_val = dihedral_vals[0], dihedral_vals[4]
