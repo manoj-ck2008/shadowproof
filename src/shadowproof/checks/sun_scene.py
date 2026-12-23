@@ -101,6 +101,7 @@ def check_sun_scene(
     thresholds: SunThresholds | None = None,
     screening_note: str | None = None,
     model_name: str | None = None,
+    fallback_tz: str = "UTC",
 ) -> list[CheckResult]:
     """Evaluate physical compatibility between timestamp and scene illumination."""
     if evidence.kind != "photo":
@@ -138,13 +139,16 @@ def check_sun_scene(
 
     tz_name = exif.tz_iana or "local"
     if exif.tz_assumed and exif.tz_iana is None:
-        tz_used, tz_name, _ = resolve_local_tz(lat, lon)
+        tz_used, tz_name, _ = resolve_local_tz(lat, lon, fallback_tz=fallback_tz)
         dt_aware = dt_aware.replace(tzinfo=tz_used)
     else:
         tz_used = dt_aware.tzinfo or IST
 
     tz_offset_str = format_tz_offset(dt_aware)
-    tz_label = "IST" if tz_offset_str == "+05:30" else tz_offset_str
+    if tz_name == "Asia/Kolkata" or (tz_offset_str == "+05:30" and tz_name in ("local", "Asia/Kolkata")):
+        tz_label = "IST"
+    else:
+        tz_label = tz_offset_str
 
     obs = Observer(latitude=lat, longitude=lon)
     try:
@@ -239,17 +243,17 @@ def check_sun_scene(
             minutes_after_sunset = int((dt_aware - sunset_dt).total_seconds() / 60)
             if minutes_after_sunset > 0:
                 summary = (
-                    f"Timestamp {dt_aware.strftime('%H:%M')} IST is {minutes_after_sunset} min after sunset "
+                    f"Timestamp {dt_aware.strftime('%H:%M')} {tz_label} is {minutes_after_sunset} min after sunset "
                     f"({sunset_dt.strftime('%H:%M')}), but the scene reads as daylight. {mandatory_closing}"
                 )
             else:
                 summary = (
-                    f"Timestamp {dt_aware.strftime('%H:%M')} IST has sun elevation {elev:.1f} deg "
+                    f"Timestamp {dt_aware.strftime('%H:%M')} {tz_label} has sun elevation {elev:.1f} deg "
                     f"(sun more than 6 deg below the horizon), but the scene reads as daylight. {mandatory_closing}"
                 )
         else:
             summary = (
-                f"Timestamp {dt_aware.strftime('%H:%M')} IST falls in twilight (sun {elev:.1f} deg), "
+                f"Timestamp {dt_aware.strftime('%H:%M')} {tz_label} falls in twilight (sun {elev:.1f} deg), "
                 f"but the scene shows daylight with hard shadows. {mandatory_closing}"
             )
         title = f"Solar and lighting conflict in {evidence.id}"
@@ -265,14 +269,14 @@ def check_sun_scene(
             derivation.append(step_result("Possible discrepancy between timestamp and heuristic scene observation."))
         elif rule == "day_night":
             summary = (
-                f"Timestamp {dt_aware.strftime('%H:%M')} IST is daytime, but scene reads as night or enclosed space. "
+                f"Timestamp {dt_aware.strftime('%H:%M')} {tz_label} is daytime, but scene reads as night or enclosed space. "
                 "Flash, shed or indoor lighting possible."
             )
             title = f"Dark scene during daytime in {evidence.id}"
             derivation.append(step_result("Scene is dark during daylight hours; indoor enclosure or artificial cover possible."))
         else:
             summary = (
-                f"Timestamp {dt_aware.strftime('%H:%M')} IST falls in {sun_state_display}, "
+                f"Timestamp {dt_aware.strftime('%H:%M')} {tz_label} falls in {sun_state_display}, "
                 f"and scene lighting reads as {scene_obs.time_of_day}."
             )
             title = f"Lighting ambiguity in {evidence.id}"
@@ -282,7 +286,7 @@ def check_sun_scene(
         title = f"Lighting unclear in {evidence.id}"
         summary = (
             f"Scene lighting in {evidence.id} could not be classified cleanly "
-            f"(timestamp {dt_aware.strftime('%H:%M')} IST, solar elevation {elev:.1f} deg)."
+            f"(timestamp {dt_aware.strftime('%H:%M')} {tz_label}, solar elevation {elev:.1f} deg)."
         )
         derivation.append(step_result("Illumination could not be classified reliably; physical comparison unassessed."))
 
@@ -291,7 +295,7 @@ def check_sun_scene(
         title = f"Lighting consistent with timestamp in {evidence.id}"
         summary = (
             f"Observed lighting ({scene_obs.time_of_day}) is consistent with solar elevation "
-            f"({elev:.1f} deg, {sun_state_display}) at {dt_aware.strftime('%H:%M')} IST."
+            f"({elev:.1f} deg, {sun_state_display}) at {dt_aware.strftime('%H:%M')} {tz_label}."
         )
         derivation.append(step_result("Claimed capture time and physical illumination constraints are compatible."))
 

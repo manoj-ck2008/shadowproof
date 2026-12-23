@@ -1,5 +1,6 @@
 """Geospatial check: Plant geofence polygon/radius, device-aware velocity, and offline geocoding."""
 
+from datetime import datetime, timezone
 import math
 from typing import Any
 
@@ -44,41 +45,48 @@ def _bearing_to_compass(deg: float) -> str:
     return dirs[idx]
 
 
-def _extract_polygon_rings(geojson: dict[str, Any] | None) -> list[list[tuple[float, float]]]:
-    """Extract outer coordinate rings as [(lat, lon), ...] from GeoJSON Polygon/Feature."""
-    if not geojson:
-        return []
-    geom = geojson.get("geometry", geojson)
-    gtype = geom.get("type")
-    coords = geom.get("coordinates") or []
-    rings: list[list[tuple[float, float]]] = []
-    if gtype == "Polygon" and coords:
-        rings.append([(float(pt[1]), float(pt[0])) for pt in coords[0]])
-    elif gtype == "MultiPolygon" and coords:
-        for poly in coords:
-            if poly:
-                rings.append([(float(pt[1]), float(pt[0])) for pt in poly[0]])
-    return rings
+def _to_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _ring_contains(lat: float, lon: float, ring: list[tuple[float, float]]) -> bool:
+    if len(ring) < 3:
+        return False
+    inside = False
+    j = len(ring) - 1
+    for i in range(len(ring)):
+        yi, xi = ring[i]
+        yj, xj = ring[j]
+        intersect = ((yi > lat) != (yj > lat)) and (
+            lon < (xj - xi) * (lat - yi) / ((yj - yi) if (yj - yi) != 0 else 1e-12) + xi
+        )
+        if intersect:
+            inside = not inside
+        j = i
+    return inside
 
 
 def point_in_polygon(lat: float, lon: float, polygon_geojson: dict[str, Any] | None) -> bool:
-    """Deterministic Ray-Casting Point-in-Polygon over GeoJSON Polygon coordinates."""
-    rings = _extract_polygon_rings(polygon_geojson)
-    for ring in rings:
-        if len(ring) < 3:
+    """Deterministic Ray-Casting Point-in-Polygon over GeoJSON Polygon/MultiPolygon including holes."""
+    if not polygon_geojson:
+        return False
+    geom = polygon_geojson.get("geometry", polygon_geojson)
+    gtype = geom.get("type")
+    coords = geom.get("coordinates") or []
+    polygons = [coords] if gtype == "Polygon" else (coords if gtype == "MultiPolygon" else [])
+    for poly in polygons:
+        if not poly:
             continue
-        inside = False
-        j = len(ring) - 1
-        for i in range(len(ring)):
-            yi, xi = ring[i]
-            yj, xj = ring[j]
-            intersect = ((yi > lat) != (yj > lat)) and (
-                lon < (xj - xi) * (lat - yi) / ((yj - yi) if (yj - yi) != 0 else 1e-12) + xi
-            )
-            if intersect:
-                inside = not inside
-            j = i
-        if inside:
+        outer = [(float(pt[1]), float(pt[0])) for pt in poly[0]]
+        if not _ring_contains(lat, lon, outer):
+            continue
+        in_hole = any(
+            _ring_contains(lat, lon, [(float(pt[1]), float(pt[0])) for pt in hole])
+            for hole in poly[1:]
+        )
+        if not in_hole:
             return True
     return False
 
@@ -215,7 +223,7 @@ def check_geo(
         p for p in photos
         if p.exif and p.exif.lat is not None and p.exif.lon is not None and p.exif.taken_local is not None
     ]
-    geotagged_timed.sort(key=lambda x: x.exif.taken_local)  # type: ignore[arg-type,return-value,union-attr]
+    geotagged_timed.sort(key=lambda x: _to_utc(x.exif.taken_local))  # type: ignore[arg-type,union-attr]
 
     legs_data: list[dict[str, Any]] = []
     worst_leg_status: Status = "pass"
@@ -257,7 +265,7 @@ def check_geo(
             continue
         if p1.exif.lat is None or p1.exif.lon is None or p2.exif.lat is None or p2.exif.lon is None:
             continue
-        dt_sec = (p2.exif.taken_local - p1.exif.taken_local).total_seconds()
+        dt_sec = abs((_to_utc(p2.exif.taken_local) - _to_utc(p1.exif.taken_local)).total_seconds())
         dist_km = haversine_km(p1.exif.lat, p1.exif.lon, p2.exif.lat, p2.exif.lon)
         road_km = dist_km * t.road_tortuosity_factor
 
@@ -275,13 +283,13 @@ def check_geo(
             speed_kmh = dist_km / hours if hours > 0 else 0.0
             road_kmh = road_km / hours if hours > 0 else 0.0
 
-            if speed_kmh > t.speed_fail_kmh:
+            if road_kmh > t.speed_fail_kmh:
                 if distinct_devices:
                     leg_status = "warn"
                     different_device_legs.append((p1.id, p2.id, d1, d2))
                 else:
                     leg_status = "fail"
-            elif speed_kmh > t.speed_warn_kmh:
+            elif road_kmh > t.speed_warn_kmh:
                 leg_status = "warn"
             else:
                 leg_status = "pass"
@@ -328,9 +336,9 @@ def check_geo(
 
     if worst_leg_status == "fail":
         failing_legs = [leg for leg in legs_data if leg["status"] == "fail"]
-        f_desc = f"{failing_legs[0]['from']} to {failing_legs[0]['to']} ({failing_legs[0]['kmh']} km/h)"
+        f_desc = f"{failing_legs[0]['from']} to {failing_legs[0]['to']} ({failing_legs[0]['road_kmh']} km/h est. road)"
         case_title = "Implausible travel speed between photo locations"
-        case_summary = f"Transit velocity of {f_desc} exceeds physical road limits (> {int(t.speed_fail_kmh)} km/h)."
+        case_summary = f"Estimated road transit velocity of {f_desc} exceeds physical road limits (> {int(t.speed_fail_kmh)} km/h)."
         case_derivation.append(step_result("Implausible travel speed detected between consecutive captures."))
     elif worst_leg_status == "warn":
         if different_device_legs:

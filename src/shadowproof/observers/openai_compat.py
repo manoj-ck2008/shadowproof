@@ -9,6 +9,7 @@ import httpx
 from shadowproof.core.models import Evidence, SlipFields
 from shadowproof.observers.cache import DiskAICache, compute_file_sha256
 from shadowproof.observers.fallback import analyze_scene_heuristic
+from shadowproof.observers.ollama import is_allowed_offline_endpoint
 from shadowproof.observers.prompts import PROMPT_VERSION, SCENE_PROMPT, SLIP_PROMPT
 from shadowproof.observers.protocol import preprocess_image_bytes
 from shadowproof.observers.schemas import SceneAnalysis, SceneRead, SlipRead
@@ -35,7 +36,7 @@ class OpenAICompatObserver:
         self.timeout_s = timeout_s
 
     def _is_loopback(self) -> bool:
-        return self.base_url.startswith("http://127.0.0.1") or self.base_url.startswith("http://localhost")
+        return is_allowed_offline_endpoint(self.base_url)
 
     async def read_scene(self, evidence: Evidence, path: Path) -> SceneRead:
         sha256 = evidence.sha256 or compute_file_sha256(path)

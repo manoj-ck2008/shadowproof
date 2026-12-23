@@ -1,8 +1,10 @@
 """Optional historical weather & solar irradiance cross-check (weather_scene)."""
 
 import json
+import os
 from pathlib import Path
 from typing import Any
+import uuid
 import httpx
 
 from shadowproof.checks.common import step_assumption, step_input, step_result, step_rule
@@ -10,11 +12,16 @@ from shadowproof.core.models import CheckResult, Evidence, ExifInfo
 from shadowproof.core.paths import get_root_dir
 
 
-def _weather_cache_path(lat: float, lon: float, date_str: str, cache_dir: Path | None = None) -> Path:
-    base = cache_dir or (get_root_dir() / "demo_data" / "cache" / "weather")
-    base.mkdir(parents=True, exist_ok=True)
-    key = f"{lat:.2f}_{lon:.2f}_{date_str}.json"
-    return base / key
+def _runtime_weather_dir(cache_dir: Path | None = None) -> Path:
+    if cache_dir is not None:
+        return cache_dir
+    root = get_root_dir()
+    data_dir = Path(os.environ.get("SHADOWPROOF_DATA_DIR") or os.environ.get("DATA_DIR") or (root / "data"))
+    return data_dir / "cache" / "weather"
+
+
+def _weather_cache_key(lat: float, lon: float, date_str: str) -> str:
+    return f"{lat:.2f}_{lon:.2f}_{date_str}.json"
 
 
 async def fetch_or_load_weather(
@@ -26,12 +33,21 @@ async def fetch_or_load_weather(
     cache_dir: Path | None = None,
 ) -> tuple[dict[str, Any] | None, str]:
     """Load cached weather reanalysis JSON, or query Open-Meteo Archive when online & enabled."""
-    c_path = _weather_cache_path(lat, lon, date_str, cache_dir=cache_dir)
-    if c_path.exists():
-        try:
-            return json.loads(c_path.read_text(encoding="utf-8")), "cached"
-        except Exception:
-            pass
+    key = _weather_cache_key(lat, lon, date_str)
+    write_dir = _runtime_weather_dir(cache_dir)
+    search_dirs = [write_dir]
+    if cache_dir is None:
+        demo_weather = get_root_dir() / "demo_data" / "cache" / "weather"
+        if demo_weather != write_dir:
+            search_dirs.append(demo_weather)
+
+    for base in search_dirs:
+        c_path = base / key
+        if c_path.exists():
+            try:
+                return json.loads(c_path.read_text(encoding="utf-8")), "cached"
+            except (OSError, ValueError):
+                pass
 
     if offline_mode or not weather_enabled:
         return None, "disabled_or_offline"
@@ -50,7 +66,11 @@ async def fetch_or_load_weather(
             resp = await client.get(url, params=params)
             resp.raise_for_status()
             payload = resp.json()
-            c_path.write_text(json.dumps(payload), encoding="utf-8")
+            write_dir.mkdir(parents=True, exist_ok=True)
+            target = write_dir / key
+            tmp = target.with_name(f"{target.name}.{uuid.uuid4().hex}.tmp")
+            tmp.write_text(json.dumps(payload), encoding="utf-8")
+            tmp.replace(target)
             return payload, "live"
     except Exception:
         return None, "unavailable"
@@ -87,6 +107,23 @@ async def check_weather_scene(
             )
         ]
 
+    if scene_obs is None or getattr(scene_obs, "time_of_day", "unclear") == "unclear":
+        return [
+            CheckResult(
+                id="weather_scene",
+                question="light",
+                scope="item",
+                evidence_ids=[evidence.id],
+                status="info",
+                title=f"Historical weather unassessed for {evidence.id}",
+                summary="Scene lighting observation unavailable or unclear; weather comparison skipped.",
+                derivation=[step_input("No clear scene illumination observation."), step_result("Weather check unassessed.")],
+                data={"state": "scene_unavailable"},
+                source="deterministic",
+                threshold_note=screening_note,
+            )
+        ]
+
     lat = exif.lat if exif.lat is not None else plant_lat
     lon = exif.lon if exif.lon is not None else plant_lon
     date_str = exif.taken_local.strftime("%Y-%m-%d")
@@ -116,9 +153,15 @@ async def check_weather_scene(
         ]
 
     hourly = payload.get("hourly") or {}
+    times = hourly.get("time") or []
     clouds = hourly.get("cloud_cover") or []
     precip = hourly.get("precipitation") or []
     dni = hourly.get("direct_normal_irradiance") or []
+
+    # Match exact ISO hour prefix when Open-Meteo time array is provided
+    target_prefix = f"{date_str}T{hour_idx:02d}:00"
+    if times and target_prefix in times:
+        hour_idx = times.index(target_prefix)
 
     if hour_idx >= len(clouds) or hour_idx >= len(precip) or hour_idx >= len(dni):
         return [
@@ -136,9 +179,29 @@ async def check_weather_scene(
             )
         ]
 
-    cloud_pct = float(clouds[hour_idx] or 0.0)
-    precip_mm = float(precip[hour_idx] or 0.0)
-    dni_wm2 = float(dni[hour_idx] or 0.0)
+    cloud_raw = clouds[hour_idx]
+    precip_raw = precip[hour_idx]
+    dni_raw = dni[hour_idx]
+    if cloud_raw is None or dni_raw is None or precip_raw is None:
+        return [
+            CheckResult(
+                id="weather_scene",
+                question="light",
+                scope="item",
+                evidence_ids=[evidence.id],
+                status="info",
+                title=f"Weather observation incomplete for {evidence.id}",
+                summary="Historical reanalysis returned missing values for the capture hour.",
+                derivation=[step_result("Weather values incomplete; check skipped.")],
+                data={"state": "incomplete_hour"},
+                source="deterministic",
+                threshold_note=screening_note,
+            )
+        ]
+
+    cloud_pct = float(cloud_raw)
+    precip_mm = float(precip_raw)
+    dni_wm2 = float(dni_raw)
 
     hard_shadows = getattr(scene_obs, "hard_shadows_visible", None) is True
     sky_vis = getattr(scene_obs, "sky_visible", False) is True

@@ -1,8 +1,16 @@
 """Editing check: inspection of software tags and modification timestamps."""
 
+from datetime import datetime, timezone
+
 from shadowproof.core.models import CheckResult, Evidence, ExifInfo, Step
 from shadowproof.core.config import EditingThresholds
 from shadowproof.checks.common import step_input, step_calc, step_rule, step_result
+
+
+def _to_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 def check_editing(
@@ -29,7 +37,7 @@ def check_editing(
 
     time_gap_seconds = None
     if exif.taken_local and exif.modified:
-        time_gap_seconds = abs((exif.modified - exif.taken_local).total_seconds())
+        time_gap_seconds = abs((_to_utc(exif.modified) - _to_utc(exif.taken_local)).total_seconds())
 
     if matched_keyword:
         derivation.append(step_input(f"Software tag identified: '{exif.software}'."))
