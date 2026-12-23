@@ -32,8 +32,11 @@ export const EvidenceTimeline: React.FC<EvidenceTimelineProps> = ({
     <section aria-label="Evidence timeline strip" className="card p-3.5">
       <div className="mb-2.5 flex items-center justify-between">
         <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-          Evidence Strip ({evidence.length} items, click any item to open Forensic Inspector)
+          Evidence Strip ({evidence.length} {evidence.length === 1 ? 'item' : 'items'})
         </div>
+        <span className="text-[11px]" style={{ color: 'var(--text-dim)' }}>
+          Select any item to inspect
+        </span>
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
@@ -69,12 +72,6 @@ export const EvidenceTimeline: React.FC<EvidenceTimelineProps> = ({
                   className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
                   loading="lazy"
                 />
-                <span
-                  className={`badge badge-${st} absolute left-1.5 top-1.5`}
-                  style={{ fontSize: '10px', padding: '1px 6px' }}
-                >
-                  {ev.id} · {st}
-                </span>
                 {hasC2pa && (
                   <span
                     className="badge badge-pass absolute right-1.5 top-1.5"
@@ -86,25 +83,34 @@ export const EvidenceTimeline: React.FC<EvidenceTimelineProps> = ({
                 )}
               </div>
 
-              <div className="flex flex-1 flex-col justify-between gap-1 p-2">
-                <div className="flex items-center justify-between gap-1">
+              <div className="flex flex-1 flex-col justify-between gap-1.5 p-2">
+                <div className="flex items-center justify-between gap-1.5">
                   <span className="truncate text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
                     {ev.kind === 'slip' ? (
                       <span className="inline-flex items-center gap-1">
-                        <FileText size={11} /> {ev.filename}
+                        <FileText size={11} /> {ev.id}
                       </span>
                     ) : (
-                      ev.filename
+                      ev.id
                     )}
                   </span>
+                  <span
+                    className={`badge badge-${st}`}
+                    style={{ fontSize: '9.5px', padding: '1px 5px' }}
+                  >
+                    {st}
+                  </span>
                 </div>
-                <div className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                  {wc ? `${wc.dateYMD} ${wc.displayFull}` : 'No capture timestamp'}
+                <div
+                  className="font-mono text-[10px] leading-tight"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {wc ? `${wc.dateYMD} ${wc.displayFull}` : 'No timestamp'}
                 </div>
                 <div className="flex items-center justify-between text-[10px]" style={{ color: 'var(--text-dim)' }}>
-                  <span>{ev.role || ev.kind}</span>
+                  <span className="truncate">{ev.role || ev.kind}</span>
                   {hasGps && (
-                    <span className="inline-flex items-center gap-0.5 font-mono">
+                    <span className="inline-flex shrink-0 items-center gap-0.5 font-mono">
                       <MapPin size={10} /> GPS
                     </span>
                   )}

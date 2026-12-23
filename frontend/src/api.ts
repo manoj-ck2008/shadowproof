@@ -19,13 +19,44 @@ export function getAuthHeaders(): Record<string, string> {
   return {};
 }
 
-async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
+export class AuthRequiredError extends Error {
+  constructor(message = 'Authentication required') {
+    super(message);
+    this.name = 'AuthRequiredError';
+  }
+}
+
+let onAuthRequired: (() => void) | null = null;
+export function setAuthRequiredHandler(fn: (() => void) | null) {
+  onAuthRequired = fn;
+}
+
+export async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   const auth = getAuthHeaders();
   if (auth.Authorization && !headers.has('Authorization')) {
     headers.set('Authorization', auth.Authorization);
   }
-  return fetch(url, { ...init, headers });
+  const resp = await fetch(url, { credentials: 'same-origin', ...init, headers });
+  if (resp.status === 401 && url !== '/api/auth/session') {
+    onAuthRequired?.();
+    throw new AuthRequiredError('API key required to access this server.');
+  }
+  return resp;
+}
+
+export async function createAuthSession(apiKey: string): Promise<boolean> {
+  const resp = await fetch('/api/auth/session', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ api_key: apiKey }),
+  });
+  return resp.ok;
+}
+
+export async function clearAuthSession(): Promise<void> {
+  await fetch('/api/auth/session', { method: 'DELETE', credentials: 'same-origin' }).catch(() => undefined);
 }
 
 export async function fetchHealth(): Promise<HealthStatus> {

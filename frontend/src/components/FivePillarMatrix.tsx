@@ -102,7 +102,7 @@ export const FivePillarMatrix: React.FC<FivePillarMatrixProps> = ({
               </div>
             </div>
             <div className="flex items-center gap-2 font-mono text-[10px]" style={{ color: 'var(--text-dim)' }}>
-              <span>{groupResults.length} checks</span>
+              <span>{groupResults.length} {groupResults.length === 1 ? 'check' : 'checks'}</span>
               {infoCount > 0 && <span>· {infoCount} info</span>}
             </div>
           </button>

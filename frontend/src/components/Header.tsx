@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   Camera,
   Compass,
-  FileCheck2,
   ShieldCheck,
   WifiOff,
 } from 'lucide-react';
@@ -17,6 +16,7 @@ export const Header: React.FC = () => {
     activeCase,
     config,
     setScreen,
+    exitCapture,
     resetToPicker,
     setTourOpen,
   } = useAppStore();
@@ -28,15 +28,15 @@ export const Header: React.FC = () => {
   const aiChip = () => {
     if (!health) {
       return (
-        <span className="badge badge-info" title="Checking system readiness">
-          AI: checking
+        <span className="badge badge-info hidden sm:inline-flex" title="Checking system readiness">
+          Checking
         </span>
       );
     }
     if (health.offline_mode || health.ai === 'offline') {
       return (
-        <span className="badge badge-info" title="Air-gapped deterministic + cached execution">
-          <WifiOff size={12} /> Offline Air-Gapped
+        <span className="badge badge-info hidden sm:inline-flex" title="Air-gapped deterministic + cached execution">
+          <WifiOff size={11} /> Offline
         </span>
       );
     }
@@ -45,14 +45,14 @@ export const Header: React.FC = () => {
         ? `${health.provider} · ${health.model}`
         : health.model;
       return (
-        <span className="badge badge-pass" title={`Active Observer: ${label}`}>
-          AI: {label}
+        <span className="badge badge-pass hidden md:inline-flex" title={`Active Observer: ${label}`}>
+          {label}
         </span>
       );
     }
     return (
-      <span className="badge badge-warn" title="No cloud key; deterministic + heuristic cache active">
-        Local Heuristic + Cache
+      <span className="badge badge-warn hidden sm:inline-flex" title="No cloud key; deterministic + heuristic cache active">
+        Local Cache
       </span>
     );
   };
@@ -65,36 +65,34 @@ export const Header: React.FC = () => {
         borderColor: 'var(--border-subtle)',
       }}
     >
-      <div
-        className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3"
-      >
-        <div className="flex items-center gap-3">
+      <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-2 px-3 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
             onClick={resetToPicker}
-            className="flex items-center gap-2.5 text-left transition-opacity hover:opacity-85"
+            className="flex shrink-0 items-center gap-2 text-left transition-opacity hover:opacity-85"
             aria-label="SHADOWPROOF home"
           >
             <div
-              className="flex h-9 w-9 items-center justify-center rounded-lg border"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border"
               style={{
                 backgroundColor: 'var(--accent-solid)',
                 borderColor: 'var(--accent)',
                 color: '#FFFFFF',
               }}
             >
-              <ShieldCheck size={20} />
+              <ShieldCheck size={17} />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="leading-tight">
+              <div className="flex items-center gap-1.5 whitespace-nowrap">
                 <span className="text-sm font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                   SHADOWPROOF
                 </span>
-                <span className="badge badge-source font-mono text-[10px]">
+                <span className="hidden font-mono text-[10px] sm:inline" style={{ color: 'var(--text-dim)' }}>
                   v{config?.version || '2.0.0'}
                 </span>
               </div>
-              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <div className="hidden text-[11px] xl:block" style={{ color: 'var(--text-muted)' }}>
                 Don&apos;t trust the certificate. Check the shadow.
               </div>
             </div>
@@ -102,59 +100,50 @@ export const Header: React.FC = () => {
 
           {activeCase && screen !== 'picker' && (
             <div
-              className="hidden items-center gap-2 border-l pl-3 md:flex"
+              className="hidden min-w-0 items-center gap-2 border-l pl-2.5 lg:flex"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
-              <span className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+              <span className="max-w-[180px] truncate text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
                 {activeCase.recycler}
               </span>
-              <span className="badge badge-info">
-                {activeProfile?.display_name || activeCase.profile_id || 'India CPCB E-Waste'}
+              <span className="badge badge-info shrink-0">
+                {activeProfile?.display_name || activeCase.profile_id || 'CPCB E-Waste'}
               </span>
             </div>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
           {aiChip()}
 
           <button
             type="button"
             onClick={() => setTourOpen(true)}
-            className="btn-secondary"
+            className="btn-secondary hidden md:inline-flex"
             style={{ padding: '6px 10px', fontSize: '12px' }}
           >
-            <Compass size={14} /> Guided Tour
+            <Compass size={13} /> Tour
           </button>
 
           <button
             type="button"
-            onClick={() => setScreen(screen === 'capture' ? 'picker' : 'capture')}
+            onClick={() => (screen === 'capture' ? exitCapture() : setScreen('capture'))}
             className="btn-secondary"
             style={{ padding: '6px 10px', fontSize: '12px' }}
           >
-            <Camera size={14} /> {screen === 'capture' ? 'Exit Capture' : 'Capture PWA'}
+            <Camera size={13} />
+            <span className="hidden sm:inline">{screen === 'capture' ? 'Exit Capture' : 'Capture'}</span>
           </button>
 
-          {screen === 'results' && activeCase && (
-            <button
-              type="button"
-              onClick={() => setScreen('report')}
-              className="btn-primary"
-              style={{ padding: '6px 12px', fontSize: '12px' }}
-            >
-              <FileCheck2 size={14} /> Audit Dossier
-            </button>
-          )}
-
-          {screen !== 'picker' && (
+          {screen !== 'picker' && screen !== 'capture' && (
             <button
               type="button"
               onClick={resetToPicker}
               className="btn-secondary"
               style={{ padding: '6px 10px', fontSize: '12px' }}
             >
-              <ArrowLeft size={14} /> Cases
+              <ArrowLeft size={13} />
+              <span className="hidden sm:inline">Cases</span>
             </button>
           )}
 

@@ -53,19 +53,18 @@ export const MirrorStudio: React.FC<MirrorStudioProps> = ({ caseId, pair }) => {
 
   return (
     <div
-      className="mt-3 rounded-lg border p-3"
+      className="mt-3 rounded-lg p-3"
       style={{
         backgroundColor: 'var(--bg-inset)',
-        borderColor: 'var(--border-subtle)',
       }}
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-            Mirror Comparison Studio ({leftEvId} vs {rightRaw})
+            Mirror Comparison Studio ({leftEvId} vs {parsedRightEv})
           </div>
           <div className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            Dihedral match: {pair?.transform || 'identical'} · pHash distance {pair?.distance ?? '--'} bits
+            Match: {pair?.transform || 'identical'} · pHash distance {pair?.distance ?? '--'} bits
           </div>
         </div>
 
@@ -93,41 +92,35 @@ export const MirrorStudio: React.FC<MirrorStudioProps> = ({ caseId, pair }) => {
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_195px]">
         <div>
           {mode === 'curtain' ? (
-            <div
-              className="relative h-56 w-full overflow-hidden rounded-lg border select-none"
-              style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-card)' }}
-            >
-              <img
-                src={rightUrl}
-                alt={`Reference evidence ${rightRaw}`}
-                className="h-full w-full object-contain"
-                style={{ transform: alignedTransform }}
-              />
+            <div>
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                <span>Left: {leftEvId} (current)</span>
+                <span>Right: {parsedRightEv}{applyAlign ? ' (aligned)' : ''}</span>
+              </div>
               <div
-                className="absolute inset-0 overflow-hidden"
-                style={{ clipPath: `inset(0 ${100 - sliderPct}% 0 0)` }}
+                className="relative h-56 w-full overflow-hidden rounded-lg border select-none"
+                style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-card)' }}
               >
                 <img
-                  src={leftUrl}
-                  alt={`Current claim evidence ${leftEvId}`}
+                  src={rightUrl}
+                  alt={`Reference evidence ${rightRaw}`}
                   className="h-full w-full object-contain"
+                  style={{ transform: alignedTransform }}
                 />
-              </div>
-              <div
-                className="pointer-events-none absolute inset-y-0 w-0.5"
-                style={{ left: `${sliderPct}%`, backgroundColor: 'var(--accent)' }}
-              />
-              <div
-                className="absolute left-2 top-2 rounded px-1.5 py-0.5 font-mono text-[10px]"
-                style={{ backgroundColor: 'rgba(9,13,22,0.75)', color: '#F8FAFC' }}
-              >
-                Current: {leftEvId}
-              </div>
-              <div
-                className="absolute right-2 top-2 rounded px-1.5 py-0.5 font-mono text-[10px]"
-                style={{ backgroundColor: 'rgba(9,13,22,0.75)', color: '#F8FAFC' }}
-              >
-                Match: {parsedRightEv} {applyAlign ? '(aligned)' : ''}
+                <div
+                  className="absolute inset-0 overflow-hidden"
+                  style={{ clipPath: `inset(0 ${100 - sliderPct}% 0 0)` }}
+                >
+                  <img
+                    src={leftUrl}
+                    alt={`Current claim evidence ${leftEvId}`}
+                    className="h-full w-full object-contain"
+                  />
+                </div>
+                <div
+                  className="pointer-events-none absolute inset-y-0 w-0.5"
+                  style={{ left: `${sliderPct}%`, backgroundColor: 'var(--accent)' }}
+                />
               </div>
             </div>
           ) : (

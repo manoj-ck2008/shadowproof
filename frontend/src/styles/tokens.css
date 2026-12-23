@@ -2,6 +2,7 @@
 
 :root,
 [data-theme="dark"] {
+  color-scheme: dark;
   --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: 'IBM Plex Mono', monospace;
 
@@ -62,6 +63,7 @@
 }
 
 [data-theme="light"] {
+  color-scheme: light;
   /* Surfaces - Light ("Archival Dossier") */
   --bg-app: #F8F7F4;
   --bg-card: #FFFFFF;
