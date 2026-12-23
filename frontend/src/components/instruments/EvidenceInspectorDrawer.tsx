@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Tabs from '@radix-ui/react-tabs';
 import { Check, Copy, FileCheck, ShieldAlert, X } from 'lucide-react';
@@ -22,17 +22,40 @@ export const EvidenceInspectorDrawer: React.FC = () => {
     applyReportUpdate,
   } = useAppStore();
 
+  const item = evidence.find((e) => e.id === inspectedEvidenceId) || null;
+
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [auditorName, setAuditorName] = useState('Lead Field Auditor');
   const [auditorId, setAuditorId] = useState('AUD-001');
   const [overrideCheck, setOverrideCheck] = useState<'sun_scene' | 'slip_math'>('sun_scene');
   const [overrideTod, setOverrideTod] = useState('daylight');
+  const [overrideSky, setOverrideSky] = useState(true);
+  const [overrideShadows, setOverrideShadows] = useState(false);
+  const [overrideArtificial, setOverrideArtificial] = useState(false);
+  const [slipGross, setSlipGross] = useState('');
+  const [slipTare, setSlipTare] = useState('');
+  const [slipNet, setSlipNet] = useState('');
+  const [slipDate, setSlipDate] = useState('');
+  const [slipTime, setSlipTime] = useState('');
+  const [slipVehicle, setSlipVehicle] = useState('');
   const [overrideRationale, setOverrideRationale] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [overrideError, setOverrideError] = useState<string | null>(null);
   const [overrideSuccess, setOverrideSuccess] = useState<string | null>(null);
 
-  const item = evidence.find((e) => e.id === inspectedEvidenceId) || null;
+  useEffect(() => {
+    if (!item) return;
+    setOverrideCheck(item.kind === 'slip' ? 'slip_math' : 'sun_scene');
+    setSlipGross(item.slip?.gross_kg != null ? String(item.slip.gross_kg) : '');
+    setSlipTare(item.slip?.tare_kg != null ? String(item.slip.tare_kg) : '');
+    setSlipNet(item.slip?.net_kg != null ? String(item.slip.net_kg) : '');
+    setSlipDate(item.slip?.date || '');
+    setSlipTime(item.slip?.time || '');
+    setSlipVehicle(item.slip?.vehicle_no || '');
+    setOverrideError(null);
+    setOverrideSuccess(null);
+  }, [item?.id]);
+
   if (!activeCaseId || !item) return null;
 
   const itemResults = results.filter((r) => r.evidence_ids.includes(item.id));
@@ -57,20 +80,26 @@ export const EvidenceInspectorDrawer: React.FC = () => {
     setOverrideError(null);
     setOverrideSuccess(null);
     try {
+      const numOrNull = (v: string) => (v.trim() === '' ? null : Number(v));
       const observed =
         overrideCheck === 'sun_scene'
           ? {
               time_of_day: overrideTod,
-              sky_visible: true,
-              hard_shadows_visible: overrideTod === 'daylight',
-              artificial_lighting: false,
+              sky_visible: overrideSky,
+              hard_shadows_visible: overrideShadows,
+              artificial_lighting: overrideArtificial,
               confidence: 1.0,
             }
           : {
               legible: true,
-              gross_kg: item.slip?.gross_kg ?? null,
-              tare_kg: item.slip?.tare_kg ?? null,
-              net_kg: item.slip?.net_kg ?? null,
+              slip_no: item.slip?.slip_no ?? null,
+              date: slipDate.trim() || null,
+              time: slipTime.trim() || null,
+              vehicle_no: slipVehicle.trim() || null,
+              gross_kg: numOrNull(slipGross),
+              tare_kg: numOrNull(slipTare),
+              net_kg: numOrNull(slipNet),
+              material: item.slip?.material ?? null,
               confidence: 1.0,
             };
       const updated = await submitAuditorOverride(activeCaseId, item.id, {
@@ -81,7 +110,7 @@ export const EvidenceInspectorDrawer: React.FC = () => {
         rationale: overrideRationale,
       });
       applyReportUpdate(updated);
-      setOverrideSuccess('Override recorded and RFC 8785 report digest re-signed.');
+      setOverrideSuccess('Override signed with operator Ed25519 key and report digest refreshed.');
       setOverrideRationale('');
     } catch (err: any) {
       setOverrideError(err?.message || 'Override request failed');
@@ -327,7 +356,7 @@ export const EvidenceInspectorDrawer: React.FC = () => {
                       </select>
                     </label>
 
-                    {overrideCheck === 'sun_scene' && (
+                    {overrideCheck === 'sun_scene' ? (
                       <label className="block">
                         <span className="mb-1 block font-semibold">Observed Scene Lighting</span>
                         <select
@@ -336,14 +365,101 @@ export const EvidenceInspectorDrawer: React.FC = () => {
                           className="w-full rounded border px-2.5 py-1.5"
                           style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
                         >
-                          <option value="daylight">daylight (with cast shadows)</option>
+                          <option value="daylight">daylight</option>
                           <option value="twilight">twilight</option>
                           <option value="night">night / artificial lighting</option>
                           <option value="unclear">unclear / indoor obscured</option>
                         </select>
                       </label>
+                    ) : (
+                      <label className="block">
+                        <span className="mb-1 block font-semibold">Vehicle Plate (optional)</span>
+                        <input
+                          type="text"
+                          value={slipVehicle}
+                          onChange={(e) => setSlipVehicle(e.target.value)}
+                          placeholder="KA-01-EA-4912"
+                          className="w-full rounded border px-2.5 py-1.5 font-mono"
+                          style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
+                        />
+                      </label>
                     )}
                   </div>
+
+                  {overrideCheck === 'sun_scene' ? (
+                    <div className="flex flex-wrap gap-4 rounded border p-2.5" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-inset)' }}>
+                      <label className="flex items-center gap-1.5">
+                        <input type="checkbox" checked={overrideSky} onChange={(e) => setOverrideSky(e.target.checked)} />
+                        <span>Sky visible</span>
+                      </label>
+                      <label className="flex items-center gap-1.5">
+                        <input type="checkbox" checked={overrideShadows} onChange={(e) => setOverrideShadows(e.target.checked)} />
+                        <span>Hard cast shadows</span>
+                      </label>
+                      <label className="flex items-center gap-1.5">
+                        <input type="checkbox" checked={overrideArtificial} onChange={(e) => setOverrideArtificial(e.target.checked)} />
+                        <span>Artificial lighting</span>
+                      </label>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      <label className="block">
+                        <span className="mb-1 block font-semibold">Gross (kg)</span>
+                        <input
+                          type="number"
+                          step="1"
+                          value={slipGross}
+                          onChange={(e) => setSlipGross(e.target.value)}
+                          className="w-full rounded border px-2 py-1 font-mono"
+                          style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block font-semibold">Tare (kg)</span>
+                        <input
+                          type="number"
+                          step="1"
+                          value={slipTare}
+                          onChange={(e) => setSlipTare(e.target.value)}
+                          className="w-full rounded border px-2 py-1 font-mono"
+                          style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block font-semibold">Net (kg)</span>
+                        <input
+                          type="number"
+                          step="1"
+                          value={slipNet}
+                          onChange={(e) => setSlipNet(e.target.value)}
+                          className="w-full rounded border px-2 py-1 font-mono"
+                          style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block font-semibold">Date (YYYY-MM-DD)</span>
+                        <input
+                          type="text"
+                          value={slipDate}
+                          onChange={(e) => setSlipDate(e.target.value)}
+                          placeholder="2026-09-12"
+                          className="w-full rounded border px-2 py-1 font-mono"
+                          style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block font-semibold">Time (HH:MM)</span>
+                        <input
+                          type="text"
+                          value={slipTime}
+                          onChange={(e) => setSlipTime(e.target.value)}
+                          placeholder="14:30"
+                          className="w-full rounded border px-2 py-1 font-mono"
+                          style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
+                        />
+                      </label>
+                    </div>
+                  )}
 
                   <label className="block">
                     <span className="mb-1 block font-semibold">Auditor Rationale</span>

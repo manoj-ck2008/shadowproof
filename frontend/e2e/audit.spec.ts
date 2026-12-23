@@ -11,7 +11,7 @@ test.describe('SHADOWPROOF v2.0 Workstation E2E', () => {
     await runButtons.first().click();
 
     await expect(page.getByText(/Priority review/i)).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/4 material incompatibilities/i)).toBeVisible();
+    await expect(page.getByText(/4 material inconsistencies/i)).toBeVisible();
     await expect(page.getByText(/Pillar 1: Light & Weather/i)).toBeVisible();
     await expect(page.getByText(/Pillar 5: Digital Provenance/i)).toBeVisible();
 

@@ -28,6 +28,8 @@ interface OfflineTacticalRadarProps {
   plantLon: number;
   points: GeoPoint[];
   legs: GeoLeg[];
+  plantPassM?: number;
+  plantWarnM?: number;
 }
 
 export const OfflineTacticalRadar: React.FC<OfflineTacticalRadarProps> = ({
@@ -35,7 +37,10 @@ export const OfflineTacticalRadar: React.FC<OfflineTacticalRadarProps> = ({
   plantLon,
   points,
   legs,
+  plantPassM = 150,
+  plantWarnM = 500,
 }) => {
+  const cosLat = Math.max(0.15, Math.cos((plantLat * Math.PI) / 180));
   const allLats = [plantLat, ...points.map((p) => p.lat)];
   const allLons = [plantLon, ...points.map((p) => p.lon)];
   const minLat = Math.min(...allLats);
@@ -44,14 +49,14 @@ export const OfflineTacticalRadar: React.FC<OfflineTacticalRadarProps> = ({
   const maxLon = Math.max(...allLons);
 
   const latSpan = Math.max(0.005, maxLat - minLat);
-  const lonSpan = Math.max(0.005, maxLon - minLon);
+  const lonSpan = Math.max(0.005, (maxLon - minLon) * cosLat);
 
   const W = 520;
   const H = 220;
   const pad = 34;
 
   const project = (lat: number, lon: number): [number, number] => {
-    const x = pad + ((lon - minLon) / lonSpan) * (W - pad * 2);
+    const x = pad + (((lon - minLon) * cosLat) / lonSpan) * (W - pad * 2);
     const y = H - pad - ((lat - minLat) / latSpan) * (H - pad * 2);
     return [x, y];
   };
@@ -139,8 +144,13 @@ export const OfflineTacticalRadar: React.FC<OfflineTacticalRadarProps> = ({
         {/* Evidence pins */}
         {points.map((pt) => {
           const [ex, ey] = project(pt.lat, pt.lon);
-          const isFar = (pt.distance_m ?? 0) > 2000;
-          const col = isFar ? 'var(--status-fail)' : 'var(--status-pass)';
+          const distM = pt.distance_m ?? 0;
+          const col =
+            !pt.inside_polygon && distM > plantWarnM
+              ? 'var(--status-fail)'
+              : !pt.inside_polygon && distM > plantPassM
+              ? 'var(--status-warn)'
+              : 'var(--status-pass)';
           return (
             <g key={pt.evidence_id}>
               <circle cx={ex} cy={ey} r={5.5} fill={col} stroke="var(--bg-card)" strokeWidth={1.5} />

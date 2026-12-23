@@ -33,9 +33,15 @@ export const SolarObservatory: React.FC<SolarObservatoryProps> = ({
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [caliperOpen, setCaliperOpen] = useState(false);
 
+  const useFullDay = captureMinutes < 240 || captureMinutes > 1260;
+  const minMin = useFullDay ? 0 : 240;
+  const maxMin = useFullDay ? 1440 : 1260;
+  const minElev = useFullDay ? -60 : -25;
+  const maxElev = 90;
+
   const visibleCurve = useMemo(
-    () => rawCurve.filter((pt) => pt.length >= 2 && pt[0] >= 240 && pt[0] <= 1260),
-    [rawCurve]
+    () => rawCurve.filter((pt) => pt.length >= 2 && pt[0] >= minMin && pt[0] <= maxMin),
+    [rawCurve, minMin, maxMin]
   );
 
   if (visibleCurve.length === 0) {
@@ -50,11 +56,6 @@ export const SolarObservatory: React.FC<SolarObservatoryProps> = ({
   const padB = 28;
   const innerW = W - padL - padR;
   const innerH = H - padT - padB;
-
-  const minMin = 240; // 04:00
-  const maxMin = 1260; // 21:00
-  const minElev = -25;
-  const maxElev = 90;
 
   const xForMin = (m: number) => padL + ((Math.max(minMin, Math.min(maxMin, m)) - minMin) / (maxMin - minMin)) * innerW;
   const yForElev = (e: number) =>
@@ -173,7 +174,7 @@ export const SolarObservatory: React.FC<SolarObservatoryProps> = ({
           </text>
 
           {/* Hour ticks */}
-          {[360, 540, 720, 900, 1080, 1200].map((m) => (
+          {(useFullDay ? [0, 240, 480, 720, 960, 1200, 1440] : [360, 540, 720, 900, 1080, 1200]).map((m) => (
             <g key={m}>
               <line
                 x1={xForMin(m)}
@@ -190,7 +191,7 @@ export const SolarObservatory: React.FC<SolarObservatoryProps> = ({
                 fontSize="9"
                 fill="var(--text-muted)"
               >
-                {formatMinutesHHMM(m)}
+                {m === 1440 ? '24:00' : formatMinutesHHMM(m)}
               </text>
             </g>
           ))}

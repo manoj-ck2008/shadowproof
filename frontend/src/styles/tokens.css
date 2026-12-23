@@ -5,7 +5,7 @@
   --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: 'IBM Plex Mono', monospace;
 
-  /* Surfaces — Dark ("Forensic Lab") */
+  /* Surfaces - Dark ("Forensic Lab") */
   --bg-app: #090D16;
   --bg-card: #111827;
   --bg-card-hover: #172033;
@@ -62,7 +62,7 @@
 }
 
 [data-theme="light"] {
-  /* Surfaces — Light ("Archival Dossier") */
+  /* Surfaces - Light ("Archival Dossier") */
   --bg-app: #F8F7F4;
   --bg-card: #FFFFFF;
   --bg-card-hover: #F1F5F9;

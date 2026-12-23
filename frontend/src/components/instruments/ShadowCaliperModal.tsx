@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { RotateCcw, Ruler, X } from 'lucide-react';
 import { evaluateShadowCaliper, getEvidenceFileUrl } from '../../api';
@@ -23,6 +23,8 @@ export const ShadowCaliperModal: React.FC<ShadowCaliperModalProps> = ({
   sunCurve,
   claimedElevDeg,
 }) => {
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [imgSize, setImgSize] = useState<{ w: number; h: number }>({ w: 1280, h: 853 });
   const [points, setPoints] = useState<Pt[]>([]);
   const [result, setResult] = useState<CaliperResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -40,12 +42,25 @@ export const ShadowCaliperModal: React.FC<ShadowCaliperModalProps> = ({
     'Click 3: Tip of cast shadow',
   ];
 
-  const handleImageClick = async (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const el = e.currentTarget;
+    if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+      setImgSize({ w: el.naturalWidth, h: el.naturalHeight });
+    }
+  };
+
+  const handleImageClick = async (e: React.MouseEvent<HTMLImageElement>) => {
     if (points.length >= 3 || loading) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const nx = Number(((e.clientX - rect.left) / rect.width).toFixed(4));
-    const ny = Number(((e.clientY - rect.top) / rect.height).toFixed(4));
-    const next = [...points, [nx * 1000, ny * 1000] as Pt];
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    // Map click directly onto natural pixel space so aspect ratio is never distorted.
+    const natW = el.naturalWidth || imgSize.w;
+    const natH = el.naturalHeight || imgSize.h;
+    const px = Number((((e.clientX - rect.left) / rect.width) * natW).toFixed(2));
+    const py = Number((((e.clientY - rect.top) / rect.height) * natH).toFixed(2));
+    const next = [...points, [px, py] as Pt];
     setPoints(next);
     setError(null);
 
@@ -75,6 +90,17 @@ export const ShadowCaliperModal: React.FC<ShadowCaliperModalProps> = ({
     setError(null);
   };
 
+  const strokeW = Math.max(2, Math.round(Math.max(imgSize.w, imgSize.h) / 300));
+  const dotR = Math.max(5, Math.round(Math.max(imgSize.w, imgSize.h) / 140));
+  const fontSz = Math.max(14, Math.round(Math.max(imgSize.w, imgSize.h) / 55));
+
+  const formatWindows = (windows: CaliperResult['compatible_windows']) => {
+    if (!Array.isArray(windows) || windows.length === 0) return 'None on this date';
+    return windows
+      .map((w) => (typeof w === 'string' ? w : `${w.start_hhmm}-${w.end_hhmm}`))
+      .join(', ');
+  };
+
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -99,7 +125,7 @@ export const ShadowCaliperModal: React.FC<ShadowCaliperModalProps> = ({
               <Dialog.Description className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
                 {points.length < 3
                   ? stepLabels[points.length]
-                  : 'Geometry evaluated with ±10° uncalibrated-camera uncertainty band.'}
+                  : 'Geometry evaluated in true pixel coordinates with ±10° uncalibrated-camera uncertainty.'}
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -114,66 +140,81 @@ export const ShadowCaliperModal: React.FC<ShadowCaliperModalProps> = ({
             </Dialog.Close>
           </div>
 
-          <div
-            onClick={handleImageClick}
-            className="relative mt-4 cursor-crosshair overflow-hidden rounded-lg border"
-            style={{ borderColor: 'var(--border-strong)' }}
-          >
-            <img
-              src={getEvidenceFileUrl(caseId, evidenceId)}
-              alt={`Shadow caliper canvas for ${evidenceId}`}
-              className="block max-h-[54vh] w-full object-contain"
-              draggable={false}
-            />
-            <svg
-              viewBox="0 0 1000 1000"
-              preserveAspectRatio="none"
-              className="pointer-events-none absolute inset-0 h-full w-full"
-            >
-              {points.length >= 2 && (
-                <line
-                  x1={points[0][0]}
-                  y1={points[0][1]}
-                  x2={points[1][0]}
-                  y2={points[1][1]}
-                  stroke="#34D399"
-                  strokeWidth={6}
-                />
-              )}
-              {points.length >= 3 && (
-                <line
-                  x1={points[0][0]}
-                  y1={points[0][1]}
-                  x2={points[2][0]}
-                  y2={points[2][1]}
-                  stroke="#60A5FA"
-                  strokeWidth={6}
-                />
-              )}
-              {points.map((pt, idx) => (
-                <g key={idx}>
-                  <circle cx={pt[0]} cy={pt[1]} r={12} fill="#FBBF24" stroke="#090D16" strokeWidth={3} />
-                  <text x={pt[0] + 16} y={pt[1] + 5} fontSize="28" fontWeight="bold" fill="#FFFFFF">
-                    {idx === 0 ? 'Base' : idx === 1 ? 'Top' : 'Tip'}
-                  </text>
-                </g>
-              ))}
-            </svg>
+          <div className="mt-4 flex justify-center rounded-lg border p-2" style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-inset)' }}>
+            <div className="relative inline-block max-w-full cursor-crosshair leading-none">
+              <img
+                ref={imgRef}
+                src={getEvidenceFileUrl(caseId, evidenceId)}
+                alt={`Shadow caliper canvas for ${evidenceId}`}
+                onLoad={handleImageLoad}
+                onClick={handleImageClick}
+                className="block max-h-[54vh] w-auto max-w-full rounded"
+                draggable={false}
+              />
+              <svg
+                viewBox={`0 0 ${imgSize.w} ${imgSize.h}`}
+                preserveAspectRatio="xMidYMid meet"
+                className="pointer-events-none absolute inset-0 h-full w-full"
+              >
+                {points.length >= 2 && (
+                  <line
+                    x1={points[0][0]}
+                    y1={points[0][1]}
+                    x2={points[1][0]}
+                    y2={points[1][1]}
+                    stroke="#34D399"
+                    strokeWidth={strokeW}
+                  />
+                )}
+                {points.length >= 3 && (
+                  <line
+                    x1={points[0][0]}
+                    y1={points[0][1]}
+                    x2={points[2][0]}
+                    y2={points[2][1]}
+                    stroke="#60A5FA"
+                    strokeWidth={strokeW}
+                  />
+                )}
+                {points.map((pt, idx) => (
+                  <g key={idx}>
+                    <circle
+                      cx={pt[0]}
+                      cy={pt[1]}
+                      r={dotR}
+                      fill="#FBBF24"
+                      stroke="#090D16"
+                      strokeWidth={Math.max(1.5, strokeW * 0.5)}
+                    />
+                    <text
+                      x={pt[0] + dotR + 6}
+                      y={pt[1] + fontSz * 0.35}
+                      fontSize={fontSz}
+                      fontWeight="bold"
+                      fill="#FFFFFF"
+                      stroke="#090D16"
+                      strokeWidth={Math.max(1, fontSz * 0.14)}
+                      paintOrder="stroke"
+                    >
+                      {idx === 0 ? 'Base' : idx === 1 ? 'Top' : 'Tip'}
+                    </text>
+                  </g>
+                ))}
+              </svg>
+            </div>
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <button type="button" onClick={reset} className="btn-secondary text-xs">
               <RotateCcw size={13} /> Reset Points
             </button>
-            {loading && (
-              <span className="font-mono text-xs" style={{ color: 'var(--accent)' }}>
-                Computing compatible solar windows…
-              </span>
-            )}
+            <div className="font-mono text-[11px]" style={{ color: 'var(--text-dim)' }}>
+              {loading ? 'Computing compatible solar windows...' : `Native frame: ${imgSize.w}×${imgSize.h} px`}
+            </div>
           </div>
 
           {error && (
-            <div className="mt-3 rounded border p-2 text-xs" style={{ color: 'var(--status-fail)' }}>
+            <div className="mt-3 rounded border p-2 text-xs" style={{ color: 'var(--status-fail)', borderColor: 'var(--status-fail-border)', backgroundColor: 'var(--status-fail-bg)' }}>
               {error}
             </div>
           )}
@@ -209,9 +250,7 @@ export const ShadowCaliperModal: React.FC<ShadowCaliperModalProps> = ({
               <div className="mt-1.5" style={{ color: 'var(--text-muted)' }}>
                 Compatible local windows:{' '}
                 <span className="font-mono" style={{ color: 'var(--text-primary)' }}>
-                  {result.compatible_windows.length > 0
-                    ? result.compatible_windows.join(', ')
-                    : 'None on this date'}
+                  {formatWindows(result.compatible_windows)}
                 </span>
               </div>
               <div className="mt-1 text-[11px]" style={{ color: 'var(--text-dim)' }}>
