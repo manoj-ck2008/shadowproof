@@ -2,12 +2,15 @@
 
 import html
 import io
+import logging
 import os
 from typing import Any
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 from reportlab.platypus import (
     HRFlowable,
@@ -23,6 +26,43 @@ import qrcode
 
 from shadowproof.crypto.pades import sign_pdf_pades
 from shadowproof.report.charts import build_geo_radar_drawing, build_solar_curve_drawing
+
+logger = logging.getLogger("shadowproof.pdf")
+
+_UNICODE_FONT_READY: bool | None = None
+
+
+def _ensure_unicode_fonts() -> tuple[str, str, str]:
+    """Register a system TrueType Unicode font when available; fall back cleanly to Helvetica."""
+    global _UNICODE_FONT_READY
+    if _UNICODE_FONT_READY is True:
+        return "SP-Sans", "SP-Sans-Bold", "SP-Mono"
+    if _UNICODE_FONT_READY is False:
+        return "Helvetica", "Helvetica-Bold", "Courier"
+    candidates = [
+        (
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        ),
+        (
+            "C:/Windows/Fonts/arial.ttf",
+            "C:/Windows/Fonts/arialbd.ttf",
+            "C:/Windows/Fonts/consola.ttf",
+        ),
+    ]
+    for reg, bold, mono in candidates:
+        if os.path.exists(reg) and os.path.exists(bold) and os.path.exists(mono):
+            try:
+                pdfmetrics.registerFont(TTFont("SP-Sans", reg))
+                pdfmetrics.registerFont(TTFont("SP-Sans-Bold", bold))
+                pdfmetrics.registerFont(TTFont("SP-Mono", mono))
+                _UNICODE_FONT_READY = True
+                return "SP-Sans", "SP-Sans-Bold", "SP-Mono"
+            except Exception as exc:
+                logger.debug("Skipping TTF font registration: %s", exc)
+    _UNICODE_FONT_READY = False
+    return "Helvetica", "Helvetica-Bold", "Courier"
 
 
 class NumberedCanvas(canvas.Canvas):
@@ -102,12 +142,20 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
         bottomMargin=40,
     )
 
+    font_reg, font_bold, font_mono = _ensure_unicode_fonts()
+    use_unicode = font_reg != "Helvetica"
+
+    def _fmt(val: Any) -> str:
+        if use_unicode:
+            return html.escape("" if val is None else str(val))
+        return clean_pdf_text(val)
+
     styles = getSampleStyleSheet()
 
     title_style = ParagraphStyle(
         "DocTitle",
         parent=styles["Heading1"],
-        fontName="Helvetica-Bold",
+        fontName=font_bold,
         fontSize=18,
         leading=22,
         textColor=colors.HexColor("#0f172a"),
@@ -116,7 +164,7 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
     subtitle_style = ParagraphStyle(
         "DocSubTitle",
         parent=styles["Normal"],
-        fontName="Helvetica",
+        fontName=font_reg,
         fontSize=10,
         leading=14,
         textColor=colors.HexColor("#475569"),
@@ -125,7 +173,7 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
     heading2_style = ParagraphStyle(
         "SectionHeading",
         parent=styles["Heading2"],
-        fontName="Helvetica-Bold",
+        fontName=font_bold,
         fontSize=12,
         leading=16,
         textColor=colors.HexColor("#0f172a"),
@@ -135,12 +183,12 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
     body_style = ParagraphStyle(
         "DocBody",
         parent=styles["Normal"],
-        fontName="Helvetica",
+        fontName=font_reg,
         fontSize=8.5,
         leading=12,
         textColor=colors.HexColor("#334155"),
     )
-    body_bold = ParagraphStyle("DocBodyBold", parent=body_style, fontName="Helvetica-Bold")
+    body_bold = ParagraphStyle("DocBodyBold", parent=body_style, fontName=font_bold)
     body_muted = ParagraphStyle(
         "DocBodyMuted",
         parent=body_style,
@@ -151,16 +199,27 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
     table_header_style = ParagraphStyle(
         "TableHeader",
         parent=body_style,
-        fontName="Helvetica-Bold",
+        fontName=font_bold,
         fontSize=8,
         textColor=colors.HexColor("#1e293b"),
     )
-    mono_style = ParagraphStyle("MonoStyle", parent=body_style, fontName="Courier", fontSize=7.5, leading=10)
+    mono_style = ParagraphStyle("MonoStyle", parent=body_style, fontName=font_mono, fontSize=7.5, leading=10)
 
     story = []
 
+    thresholds_dict = report_dict.get("thresholds") or {}
+    profile_display = (
+        thresholds_dict.get("display_name")
+        or report_dict.get("case", {}).get("profile_id")
+        or "General Field Audit"
+    )
     story.append(Paragraph("SHADOWPROOF", title_style))
-    story.append(Paragraph("FORENSIC PRE-AUDIT REPORT (E-WASTE EPR CLAIM)", subtitle_style))
+    story.append(
+        Paragraph(
+            f"FORENSIC PRE-AUDIT REPORT ({_fmt(str(profile_display).upper())})",
+            subtitle_style,
+        )
+    )
     story.append(HRFlowable(width="100%", thickness=1.5, color=colors.HexColor("#0f172a"), spaceAfter=10))
 
     case_info = report_dict.get("case", {})
@@ -214,18 +273,24 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
     story.append(case_table)
     story.append(Spacer(1, 10))
 
-    if mat_count > 0:
+    band_code = str(report_dict.get("band") or ("HIGH" if mat_count >= 2 else ("REVIEW" if mat_count == 1 or warnings_count >= 2 else "LOW")))
+    noun = "INCONSISTENCY" if mat_count == 1 else "INCONSISTENCIES"
+    warn_noun = "WARNING" if warnings_count == 1 else "WARNINGS"
+    if band_code == "HIGH":
         band_bg = colors.HexColor("#fef2f2")
         band_border = colors.HexColor("#ef4444")
         band_text_color = colors.HexColor("#991b1b")
-        status_headline = f"{mat_count} MATERIAL INCONSISTENCIES DETECTED"
+        status_headline = f"{mat_count} MATERIAL {noun} DETECTED"
         status_sub = "Review Priority: HIGH. Claims do not reconcile across physical and document constraints."
-    elif warnings_count > 0:
+    elif band_code == "REVIEW":
         band_bg = colors.HexColor("#fffbeb")
         band_border = colors.HexColor("#f59e0b")
         band_text_color = colors.HexColor("#92400e")
-        status_headline = f"AUDIT STATUS: {band_label.upper()} ({warnings_count} WARNINGS)"
-        status_sub = "Noticeable deviations detected. Recommended for auditor inspection."
+        if mat_count > 0:
+            status_headline = f"AUDIT STATUS: {band_label.upper()} ({mat_count} MATERIAL {noun})"
+        else:
+            status_headline = f"AUDIT STATUS: {band_label.upper()} ({warnings_count} {warn_noun})"
+        status_sub = "Review Priority: REVIEW. Deviations detected; recommended for human auditor inspection."
     else:
         band_bg = colors.HexColor("#f0fdf4")
         band_border = colors.HexColor("#22c55e")
@@ -435,9 +500,14 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
                 chart_flowables.append(d_sun)
                 chart_flowables.append(Spacer(1, 6))
                 break
+    geo_cfg = thresholds_dict.get("geo") or {}
+    plant_pass_m = float(geo_cfg.get("plant_pass_m", 150.0))
+    plant_warn_m = float(geo_cfg.get("plant_warn_m", 500.0))
     for res in results:
         if res.get("id") == "geo" and res.get("scope") == "case":
-            d_geo = build_geo_radar_drawing(case_info, res)
+            d_geo = build_geo_radar_drawing(
+                case_info, res, plant_pass_m=plant_pass_m, plant_warn_m=plant_warn_m
+            )
             if d_geo is not None:
                 chart_flowables.append(d_geo)
                 chart_flowables.append(Spacer(1, 6))
@@ -476,7 +546,7 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
         else:
             slip_data = ev.get("slip") or {}
             net_kg = slip_data.get("net_kg")
-            loc_str = f"Net: {net_kg} kg" if net_kg else "No coordinates"
+            loc_str = f"Net: {net_kg} kg" if net_kg is not None else "No coordinates"
 
         sha_short = (ev.get("sha256") or "")[:12] + "..."
 
@@ -509,7 +579,7 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
             t_path = store.get_thumbnail_path(case_id, eid)
             if t_path and t_path.exists():
                 try:
-                    img_flowable = Image(str(t_path), width=72, height=54)
+                    img_flowable = Image(str(t_path), width=72, height=54, kind="proportional")
                     thumb_images.append((eid, img_flowable))
                 except Exception:
                     pass
@@ -579,9 +649,9 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
         ),
         Spacer(1, 3),
         Paragraph(
-            "<b>Honest Limits:</b> Photo metadata can be edited. ShadowProof catches inconsistent or careless evidence, "
-            "not sophisticated post-processing. The stronger v2 standard is cryptographically signed capture at source. "
-            "Screening tool for e-waste EPR claims. Inspired by allegations reported by Reuters.",
+            f"<b>Honest Limits:</b> Photo metadata can be edited. ShadowProof catches inconsistent or careless evidence, "
+            f"not sophisticated post-processing. The stronger standard is cryptographically signed capture at source (C2PA). "
+            f"Domain profile: {_fmt(profile_display)}. Screening aid only; human auditor corroboration required.",
             body_muted,
         ),
     ]
@@ -606,5 +676,7 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
     key_file = os.environ.get("SHADOWPROOF_PADES_KEY", "").strip()
     if cert_file and key_file and os.path.exists(cert_file) and os.path.exists(key_file):
         with open(cert_file, "rb") as cf, open(key_file, "rb") as kf:
-            pdf_bytes, _, _ = sign_pdf_pades(pdf_bytes, cert_pem=cf.read(), key_pem=kf.read())
+            pdf_bytes, signed_ok, notice = sign_pdf_pades(pdf_bytes, cert_pem=cf.read(), key_pem=kf.read())
+        if not signed_ok:
+            logger.warning("PDF PAdES signing skipped: %s", notice)
     return pdf_bytes

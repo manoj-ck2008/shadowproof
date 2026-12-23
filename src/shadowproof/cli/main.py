@@ -9,11 +9,14 @@ from rich.console import Console
 from rich.table import Table
 import typer
 
+from shadowproof.core.config import load_dotenv_safe
 from shadowproof.core.engine import audit_directory, verify_bundle
 from shadowproof.core.profiles import list_profiles
 from shadowproof.crypto.bundle import export_spbundle
 from shadowproof.crypto.signing import Ed25519Signer
 from shadowproof.report.pdf import generate_pdf_report
+
+load_dotenv_safe()
 
 app = typer.Typer(
     name="shadowproof",
@@ -33,15 +36,23 @@ def cmd_audit(
     offline: bool = typer.Option(True, "--offline/--online", help="Run strictly offline (default: offline)."),
     pdf_out: Optional[Path] = typer.Option(None, "--pdf", help="Optional output path for PDF report."),
     bundle_out: Optional[Path] = typer.Option(None, "--bundle", help="Optional output path for .spbundle.zip."),
+    include_evidence: bool = typer.Option(False, "--include-evidence", help="Embed raw evidence files inside .spbundle.zip."),
     sign_key: Optional[Path] = typer.Option(None, "--sign-key", help="Optional Ed25519 private key PEM for signing."),
     json_out: bool = typer.Option(False, "--json", help="Print full CaseReport JSON to stdout."),
     fail_on: Optional[str] = typer.Option(None, "--fail-on", help="Exit non-zero if band >= 'high' or 'review'."),
 ):
     """Audit a claim bundle directory or .zip file."""
-    if offline:
-        os.environ["OFFLINE_MODE"] = "true"
+    if fail_on and fail_on.strip().lower() not in ("high", "review"):
+        console.print(f"[red]Invalid --fail-on value '{fail_on}'. Choose 'high' or 'review'.[/red]")
+        raise typer.Exit(code=1)
 
-    report = audit_directory(path=path, offline=offline, profile_id=profile)
+    os.environ["OFFLINE_MODE"] = "true" if offline else "false"
+
+    try:
+        report = audit_directory(path=path, offline=offline, profile_id=profile)
+    except (FileNotFoundError, ValueError) as exc:
+        console.print(f"[red]Error:[/red] {exc}")
+        raise typer.Exit(code=1)
     report_dict = report.model_dump(mode="json")
 
     pubkey_pem: bytes | None = None
@@ -60,7 +71,19 @@ def cmd_audit(
         pdf_out.write_bytes(pdf_bytes)
 
     if bundle_out and pdf_bytes is not None:
-        bundle_bytes = export_spbundle(report_dict, pdf_bytes, pubkey_pem=pubkey_pem)
+        ev_paths: dict[str, Path] = {}
+        if include_evidence and path.is_dir():
+            for ev in report.evidence:
+                cand = path / ev.filename
+                if cand.exists():
+                    ev_paths[ev.filename] = cand
+        bundle_bytes = export_spbundle(
+            report_dict,
+            pdf_bytes,
+            pubkey_pem=pubkey_pem,
+            evidence_paths=ev_paths if include_evidence else None,
+            include_evidence=include_evidence,
+        )
         bundle_out.parent.mkdir(parents=True, exist_ok=True)
         bundle_out.write_bytes(bundle_bytes)
 

@@ -1,5 +1,6 @@
-"""FastAPI transport layer exports."""
+"""FastAPI transport layer exports.
 
-from shadowproof.api.main import app
+Access `shadowproof.api.main:app` directly to avoid circular package imports.
+"""
 
-__all__ = ["app"]
+__all__: list[str] = []

@@ -1,7 +1,7 @@
 """Demo data endpoints for browsing and instantiating demo audit cases."""
 
 import json
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 import yaml
 
@@ -11,9 +11,36 @@ from shadowproof.core.paths import get_root_dir
 router = APIRouter()
 
 
+def _hydrate_demo_entry(root_dir, entry: dict, group: str) -> dict:
+    key = entry.get("key")
+    item = dict(entry)
+    item["group"] = group
+    case_dir = root_dir / "demo_data" / str(key)
+    case_json = case_dir / "case.json"
+    if case_json.exists():
+        with open(case_json, "r", encoding="utf-8") as cf:
+            c_meta = json.load(cf)
+        item["recycler"] = c_meta.get("recycler")
+        item["period"] = c_meta.get("period")
+        item["declared_bundle_t"] = c_meta.get("claimed_bundle_t")
+        item["plant_lat"] = c_meta.get("plant_lat")
+        item["plant_lon"] = c_meta.get("plant_lon")
+    media_files = [
+        p for p in case_dir.glob("*.*")
+        if p.suffix.lower() in (".jpg", ".jpeg", ".png")
+    ]
+    item["photo_count"] = sum(
+        1 for p in media_files if p.name[0].upper() in ("P", "A", "B", "C", "D")
+    )
+    item["slip_count"] = sum(
+        1 for p in media_files if p.name[0].upper() not in ("P", "A", "B", "C", "D")
+    )
+    return item
+
+
 @router.get("/demo/cases")
-async def get_demo_cases():
-    """List available demo cases (Case A and Case B)."""
+async def get_demo_cases(include_fixtures: bool = Query(False)):
+    """List reference demo cases (caseA, caseB), optionally including calibration fixtures (caseC, caseD)."""
     root_dir = get_root_dir()
     manifest_file = root_dir / "demo_data" / "manifest.yaml"
     if not manifest_file.exists():
@@ -24,31 +51,12 @@ async def get_demo_cases():
 
     cases = []
     for entry in data.get("cases", []):
-        key = entry.get("key")
-        if key not in ("caseA", "caseB"):
+        if entry.get("key") not in ("caseA", "caseB"):
             continue
-        item = dict(entry)
-        case_dir = root_dir / "demo_data" / key
-        case_json = case_dir / "case.json"
-        if case_json.exists():
-            with open(case_json, "r", encoding="utf-8") as cf:
-                c_meta = json.load(cf)
-            item["recycler"] = c_meta.get("recycler")
-            item["period"] = c_meta.get("period")
-            item["declared_bundle_t"] = c_meta.get("claimed_bundle_t")
-            item["plant_lat"] = c_meta.get("plant_lat")
-            item["plant_lon"] = c_meta.get("plant_lon")
-        media_files = [
-            p for p in case_dir.glob("*.*")
-            if p.suffix.lower() in (".jpg", ".jpeg", ".png")
-        ]
-        item["photo_count"] = sum(
-            1 for p in media_files if p.name[0].upper() in ("P", "A", "B", "C")
-        )
-        item["slip_count"] = sum(
-            1 for p in media_files if p.name[0].upper() not in ("P", "A", "B", "C")
-        )
-        cases.append(item)
+        cases.append(_hydrate_demo_entry(root_dir, entry, "demo"))
+    if include_fixtures:
+        for entry in data.get("fixtures", []):
+            cases.append(_hydrate_demo_entry(root_dir, entry, "fixture"))
     return cases
 
 
