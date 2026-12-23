@@ -114,7 +114,7 @@ docker compose --profile local-ai up --build
 | `plastic_epr_in` | Plastic Packaging EPR & extrusion energy bounds | India (CPCB) |
 | `battery_epr` | Battery Waste / Black Mass Recovery | India / EU Battery Reg |
 | `carbon_mrv` | Biochar / Reforestation / Cookstove MRV | Global |
-| `osint_general` | General OSINT & Media Screening | Global |
+| `generic_field_audit` | General OSINT & Media Screening | Global |
 
 ## License
 

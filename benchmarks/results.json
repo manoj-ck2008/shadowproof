@@ -8,10 +8,16 @@
     {
       "key": "caseA",
       "label": "Case A (Multi-pillar anomaly cluster)",
+      "expected_outcome": [
+        "sun_scene",
+        "duplicate",
+        "slip_math",
+        "geo"
+      ],
       "band": "HIGH",
       "fails": 4,
       "warns": 0,
-      "wall_ms": 599.81,
+      "wall_ms": 700.04,
       "failing_ids": [
         "duplicate",
         "geo",
@@ -24,10 +30,11 @@
     {
       "key": "caseB",
       "label": "Case B (Clean physical & documentary alignment)",
+      "expected_outcome": "LOW",
       "band": "LOW",
       "fails": 0,
       "warns": 0,
-      "wall_ms": 305.48,
+      "wall_ms": 372.93,
       "failing_ids": [],
       "ok": true,
       "notes": []
@@ -35,10 +42,14 @@
     {
       "key": "caseC",
       "label": "Case C (Low-elevation twilight boundary zone)",
+      "expected_outcome": [
+        "LOW",
+        "REVIEW"
+      ],
       "band": "REVIEW",
       "fails": 0,
       "warns": 4,
-      "wall_ms": 474.91,
+      "wall_ms": 546.41,
       "failing_ids": [],
       "ok": true,
       "notes": []
@@ -46,10 +57,14 @@
     {
       "key": "caseD",
       "label": "Case D (C2PA credentialed capture + electricity balance floor)",
+      "expected_outcome": [
+        "provenance",
+        "energy_balance"
+      ],
       "band": "REVIEW",
       "fails": 1,
       "warns": 0,
-      "wall_ms": 128.21,
+      "wall_ms": 136.46,
       "failing_ids": [
         "energy_balance"
       ],

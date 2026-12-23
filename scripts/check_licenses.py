@@ -45,9 +45,12 @@ def check_python_distributions() -> list[str]:
         lic_short = (dist.metadata.get("License") or "").splitlines()[0].strip().lower() if (dist.metadata.get("License") or "").strip() else ""
         target = f"{lic_expr} {lic_cls}".strip() or lic_short
         for bad in BANNED_SUBSTRINGS:
-            if bad in target and f"l{bad}" not in target:
-                violations.append(f"Python package '{name}' matches disallowed license pattern '{bad}'")
-                break
+            if bad in target:
+                # Allow pure LGPL unless GPL (without leading L) is also present.
+                cleaned = target.replace("lgpl", "")
+                if bad in cleaned:
+                    violations.append(f"Python package '{name}' matches disallowed license pattern '{bad}'")
+                    break
     return violations
 
 
@@ -62,9 +65,11 @@ def check_frontend_manifest(root: Path) -> list[str]:
             continue
         lic = str(meta.get("license") or "").lower()
         for bad in BANNED_SUBSTRINGS:
-            if bad in lic and f"l{bad}" not in lic:
-                violations.append(f"npm package '{pkg_path}' declares disallowed license '{lic}'")
-                break
+            if bad in lic:
+                cleaned = lic.replace("lgpl", "")
+                if bad in cleaned:
+                    violations.append(f"npm package '{pkg_path}' declares disallowed license '{lic}'")
+                    break
     return violations
 
 

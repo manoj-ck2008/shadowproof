@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,10 +25,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install -e ".[all,dev]"
-      - name: AST Epistemic Neutrality & Lint Gate
+      - name: AST Epistemic Neutrality, Lint & Security Gate
         run: |
           ruff check src backend tests benchmarks scripts
           mypy src
+          bandit -r src -ll -q
           pytest backend/tests/test_language.py -q
       - name: Unit, Property & Integration Suite
         run: pytest -q
@@ -37,7 +38,7 @@ jobs:
           OFFLINE_MODE: "true"
         run: pytest backend/tests/test_offline.py -q
       - name: Calibration Benchmark Suite
-        run: python benchmarks/run_benchmarks.py --offline
+        run: python benchmarks/run_benchmarks.py --offline --check
       - name: Supply-Chain License Gate
         run: python scripts/check_licenses.py
 

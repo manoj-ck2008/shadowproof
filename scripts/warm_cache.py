@@ -14,13 +14,12 @@ import sys
 from dotenv import load_dotenv
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT_DIR / "backend"))
 load_dotenv(ROOT_DIR / ".env")
 
-from app.ai.prompts import PROMPT_VERSION
-from app.ai.cache import DiskAICache, compute_file_sha256
-from app.ai.client import GeminiObserver
-from app.core.models import Evidence
+from shadowproof.core.models import Evidence
+from shadowproof.observers.cache import DiskAICache, compute_file_sha256
+from shadowproof.observers.gemini import GeminiObserver
+from shadowproof.observers.prompts import PROMPT_VERSION
 
 
 DEMO_DIR = ROOT_DIR / "demo_data"

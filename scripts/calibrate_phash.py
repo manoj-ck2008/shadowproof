@@ -9,10 +9,11 @@ import imagehash
 from PIL import Image, ImageDraw, ImageOps
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT_DIR / "src"))
 sys.path.insert(0, str(ROOT_DIR / "backend"))
 
-from app.checks.duplicate import phash_distance
-from app.core.config import load_thresholds
+from shadowproof.checks.duplicate import phash_distance
+from shadowproof.core.config import load_thresholds
 
 
 def calibrate_image(base_img: Image.Image) -> None:

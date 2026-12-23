@@ -17,7 +17,7 @@ SHADOWPROOF separates **sensor observation** from **deterministic evaluation**:
 | 1. Light & Weather | `weather_scene` | Historical meteorological precipitation/sky state vs scene illumination. | Unqueried/offline skips cleanly as `info`. |
 | 2. Numbers & Energy | `slip_math` | Weighbridge conservation of mass (`Gross - Tare = Net`). | Illegible or low-confidence OCR caps at `warn` or `info`. |
 | 2. Numbers & Energy | `tonnage_match` | Sequential sum of weighbridge net weights vs claimed bundle tonnage. | Requires legible slip data. |
-| 2. Numbers & Energy | `capacity` | Claimed monthly output vs permitted plant capacity. | Flags over-capacity claims (>100% warn, >125% fail). |
+| 2. Numbers & Energy | `capacity` | Claimed monthly output vs permitted plant capacity. | `<85%` pass, `85-100%` info (near limit), `>100%` fail. |
 | 2. Numbers & Energy | `energy_balance` | Monthly utility electricity (`kWh/t`) vs physical process floor bounds. | Skips honestly as `info` when utility bills or process class are absent. |
 | 2. Numbers & Energy | `continuity` | Weighbridge slip serial progression and duplicate timestamp clusters. | Skips as `info` with <2 slips. |
 | 3. Image History | `duplicate` | 8-way Dihedral D4 `pHash` + `dHash` + `BK-Tree` + OpenCV ORB RANSAC homography. | Requires multi-signal confirmation (`ORB >= 25` or strong pHash+dHash). |
