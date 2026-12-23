@@ -25,6 +25,10 @@ jobs:
         run: |
           npm ci
           npm run build
+      - name: Stage Frontend Assets in Python Package
+        run: |
+          rm -rf src/shadowproof/frontend_dist
+          cp -r frontend/dist src/shadowproof/frontend_dist
       - name: Build Python Wheel & Sdist
         run: |
           pip install build

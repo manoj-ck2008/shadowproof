@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import tempfile
 from typing import Optional
 
 from rich.console import Console
@@ -10,7 +11,7 @@ from rich.table import Table
 import typer
 
 from shadowproof.core.config import load_dotenv_safe
-from shadowproof.core.engine import audit_directory, verify_bundle
+from shadowproof.core.engine import _safe_extract_zip, audit_directory, verify_bundle
 from shadowproof.core.profiles import list_profiles
 from shadowproof.crypto.bundle import export_spbundle
 from shadowproof.crypto.signing import Ed25519Signer
@@ -71,19 +72,37 @@ def cmd_audit(
         pdf_out.write_bytes(pdf_bytes)
 
     if bundle_out and pdf_bytes is not None:
-        ev_paths: dict[str, Path] = {}
-        if include_evidence and path.is_dir():
-            for ev in report.evidence:
-                cand = path / ev.filename
-                if cand.exists():
-                    ev_paths[ev.filename] = cand
-        bundle_bytes = export_spbundle(
-            report_dict,
-            pdf_bytes,
-            pubkey_pem=pubkey_pem,
-            evidence_paths=ev_paths if include_evidence else None,
-            include_evidence=include_evidence,
-        )
+        if include_evidence and path.is_file() and path.suffix.lower() == ".zip":
+            with tempfile.TemporaryDirectory() as tmp_ev:
+                extract_dir = Path(tmp_ev)
+                _safe_extract_zip(path, extract_dir)
+                source_dir = extract_dir
+                if not (extract_dir / "case.json").exists():
+                    subdirs = [d for d in extract_dir.iterdir() if d.is_dir() and d.name != "__MACOSX"]
+                    if len(subdirs) == 1:
+                        source_dir = subdirs[0]
+                ev_paths = {ev.filename: source_dir / ev.filename for ev in report.evidence if (source_dir / ev.filename).exists()}
+                bundle_bytes = export_spbundle(
+                    report_dict,
+                    pdf_bytes,
+                    pubkey_pem=pubkey_pem,
+                    evidence_paths=ev_paths,
+                    include_evidence=True,
+                )
+        else:
+            ev_paths = {}
+            if include_evidence and path.is_dir():
+                for ev in report.evidence:
+                    cand = path / ev.filename
+                    if cand.exists():
+                        ev_paths[ev.filename] = cand
+            bundle_bytes = export_spbundle(
+                report_dict,
+                pdf_bytes,
+                pubkey_pem=pubkey_pem,
+                evidence_paths=ev_paths if include_evidence else None,
+                include_evidence=include_evidence,
+            )
         bundle_out.parent.mkdir(parents=True, exist_ok=True)
         bundle_out.write_bytes(bundle_bytes)
 

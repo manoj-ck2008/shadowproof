@@ -1,7 +1,9 @@
 """FastAPI main application entrypoint with structlog, security headers, and optional bearer auth."""
 
 from contextlib import asynccontextmanager
+import hashlib
 import hmac
+import mimetypes
 import os
 import time
 import uuid
@@ -10,6 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 import structlog
 
 from shadowproof import __version__
@@ -72,6 +75,46 @@ app.add_middleware(
 )
 
 
+_SESSION_COOKIE = "sp_session"
+
+
+def _compute_session_token(api_key: str) -> str:
+    return hmac.new(api_key.encode("utf-8"), b"shadowproof-session-v1", hashlib.sha256).hexdigest()
+
+
+class _AuthSessionRequest(BaseModel):
+    api_key: str
+
+
+@app.post("/api/auth/session", tags=["auth"])
+async def create_auth_session(req: _AuthSessionRequest, request: Request):
+    """Exchange API key for an HttpOnly SameSite=Strict session cookie (enables EventSource & <img>)."""
+    expected_token = os.environ.get("SHADOWPROOF_API_KEY", "").strip()
+    if not expected_token:
+        return {"authenticated": True, "auth_required": False}
+    if not hmac.compare_digest(req.api_key.strip(), expected_token):
+        return JSONResponse(status_code=401, content={"detail": "Invalid API key"})
+    resp = JSONResponse({"authenticated": True, "auth_required": True})
+    resp.set_cookie(
+        key=_SESSION_COOKIE,
+        value=_compute_session_token(expected_token),
+        httponly=True,
+        samesite="strict",
+        secure=request.url.scheme == "https",
+        path="/",
+        max_age=86400,
+    )
+    return resp
+
+
+@app.delete("/api/auth/session", tags=["auth"])
+async def delete_auth_session():
+    """Clear the HttpOnly API session cookie."""
+    resp = JSONResponse({"authenticated": False})
+    resp.delete_cookie(key=_SESSION_COOKIE, path="/")
+    return resp
+
+
 @app.middleware("http")
 async def request_context_and_security_middleware(request: Request, call_next):
     req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
@@ -81,14 +124,18 @@ async def request_context_and_security_middleware(request: Request, call_next):
     needs_auth = (
         bool(expected_token)
         and (
-            (path.startswith("/api/") and path not in ("/api/health", "/api/config"))
+            (path.startswith("/api/") and path not in ("/api/health", "/api/config", "/api/auth/session"))
             or (path.startswith("/verify/") and not public_verify)
         )
     )
     if needs_auth:
         auth_hdr = request.headers.get("Authorization", "")
         expected_hdr = f"Bearer {expected_token}"
-        if not hmac.compare_digest(auth_hdr, expected_hdr):
+        cookie_val = request.cookies.get(_SESSION_COOKIE, "")
+        expected_cookie = _compute_session_token(expected_token)
+        bearer_ok = hmac.compare_digest(auth_hdr, expected_hdr)
+        cookie_ok = bool(cookie_val) and hmac.compare_digest(cookie_val, expected_cookie)
+        if not (bearer_ok or cookie_ok):
             return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
 
     t0 = time.perf_counter()
@@ -129,6 +176,7 @@ app.include_router(inspect_api.router, prefix="/api", tags=["inspect"])
 app.include_router(verify.router, tags=["verify"])
 
 if FRONTEND_DIST.exists():
+    mimetypes.add_type("application/javascript", ".mjs")
     app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
 
     @app.get("/{full_path:path}")

@@ -6,21 +6,21 @@ import io
 import json
 from pathlib import Path, PurePosixPath
 import stat
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 import uuid
 import zipfile
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sse_starlette.sse import EventSourceResponse
 
 from shadowproof.api.state import get_operator_signer, store
 from shadowproof.checks.duplicate import compute_dihedral_hashes
 from shadowproof.checks.metadata import extract_exif
 from shadowproof.checks.provenance import extract_c2pa_summary
-from shadowproof.core.engine import _classify_evidence_kind
+from shadowproof.core.engine import ALLOWED_CASE_JSON_FIELDS, _classify_evidence_kind
 from shadowproof.core.models import Case, Evidence, SlipFields
 from shadowproof.core.pipeline import analyze_case
 from shadowproof.core.profiles import load_profile
@@ -32,8 +32,25 @@ from shadowproof.report.pdf import generate_pdf_report
 Image.MAX_IMAGE_PIXELS = 50_000_000
 MAX_ZIP_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
 MAX_ZIP_FILES = 200
+_READ_CHUNK_BYTES = 64 * 1024
 
 router = APIRouter()
+
+
+def _read_zip_entry_bounded(zf: zipfile.ZipFile, name: str, max_bytes: int) -> bytes:
+    """Read a zip entry incrementally so oversized payloads abort before exhausting RAM."""
+    chunks: list[bytes] = []
+    total = 0
+    with zf.open(name, "r") as stream:
+        while True:
+            chunk = stream.read(_READ_CHUNK_BYTES)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise HTTPException(status_code=400, detail="Uncompressed ZIP payload exceeds 100 MB limit")
+            chunks.append(chunk)
+    return b"".join(chunks)
 
 
 class CreateCaseRequest(BaseModel):
@@ -47,7 +64,13 @@ class CreateCaseRequest(BaseModel):
     period: str
     profile_id: str = "ewaste_cpcb_in"
     monthly_electricity_kwh: float | None = None
-    process_type: str = "unspecified"
+    process_type: Literal[
+        "manual_dismantling",
+        "mechanical_shredding",
+        "pcb_recovery",
+        "plastic_extrusion",
+        "unspecified",
+    ] = "unspecified"
 
 
 @router.get("/cases")
@@ -56,9 +79,9 @@ async def list_cases(
     offset: int = Query(0, ge=0),
 ):
     """List recent stored cases with latest report summary if available."""
-    cases = store.list_cases()
+    cases = store.list_cases(limit=limit, offset=offset)
     out = []
-    for c in cases[offset : offset + limit]:
+    for c in cases:
         meta = store.get_latest_report_meta(c.id) if hasattr(store, "get_latest_report_meta") else None
         if meta is None:
             rep = store.get_report(c.id)
@@ -126,8 +149,8 @@ async def import_case_zip(
     profile_id: str = Form("ewaste_cpcb_in"),
 ):
     """Import a claim bundle .zip archive with strict zip-slip & 100 MB decompression bounds."""
-    raw = await file.read()
-    if len(raw) > 100 * 1024 * 1024:
+    raw = await file.read(MAX_ZIP_UNCOMPRESSED_BYTES + 1)
+    if len(raw) > MAX_ZIP_UNCOMPRESSED_BYTES:
         raise HTTPException(status_code=400, detail="ZIP archive exceeds 100 MB limit")
 
     try:
@@ -158,10 +181,9 @@ async def import_case_zip(
             file_count += 1
             if file_count > MAX_ZIP_FILES:
                 raise HTTPException(status_code=400, detail=f"ZIP archive exceeds {MAX_ZIP_FILES} file limit")
-            data_bytes = zf.read(info.filename)
+            remaining = MAX_ZIP_UNCOMPRESSED_BYTES - total_uncompressed
+            data_bytes = _read_zip_entry_bounded(zf, info.filename, remaining)
             total_uncompressed += len(data_bytes)
-            if total_uncompressed > MAX_ZIP_UNCOMPRESSED_BYTES:
-                raise HTTPException(status_code=400, detail="Uncompressed ZIP payload exceeds 100 MB limit")
             safe_entries.append((info, rel, data_bytes))
 
         case_id = f"case_zip_{uuid.uuid4().hex[:8]}"
@@ -178,11 +200,12 @@ async def import_case_zip(
             "period": datetime.now(timezone.utc).strftime("%Y-%m"),
             "synthetic": False,
             "origin": "user",
+            "demo_key": None,
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
 
         sidecars: dict[str, dict] = {}
-        media_blobs: list[tuple[str, bytes]] = []
+        media_blobs: list[tuple[PurePosixPath, bytes]] = []
         skipped_files: list[str] = []
         for _, rel, data_bytes in safe_entries:
             if rel.name == "case.json":
@@ -190,24 +213,38 @@ async def import_case_zip(
                     parsed_meta = json.loads(data_bytes.decode("utf-8"))
                 except Exception:
                     raise HTTPException(status_code=400, detail="Invalid JSON in case.json inside ZIP archive")
-                parsed_meta.update({"id": case_id, "origin": "user"})
-                meta.update(parsed_meta)
+                if not isinstance(parsed_meta, dict):
+                    raise HTTPException(status_code=400, detail="case.json must contain a JSON object")
+                for key, val in parsed_meta.items():
+                    if key in ALLOWED_CASE_JSON_FIELDS:
+                        meta[key] = val
             elif rel.suffix.lower() == ".json":
                 try:
-                    sidecars[rel.stem] = json.loads(data_bytes.decode("utf-8"))
+                    parsed_sc = json.loads(data_bytes.decode("utf-8"))
+                    if isinstance(parsed_sc, dict):
+                        sc_key = str(rel.with_suffix("")).lower()
+                        sidecars[sc_key] = parsed_sc
+                    else:
+                        skipped_files.append(str(rel))
                 except Exception:
                     skipped_files.append(str(rel))
             elif rel.suffix.lower() in (".jpg", ".jpeg", ".png"):
-                media_blobs.append((rel.name, data_bytes))
+                media_blobs.append((rel, data_bytes))
 
-        case_obj = Case.model_validate(meta)
+        try:
+            case_obj = Case.model_validate(meta)
+        except ValidationError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid case metadata: {exc}")
         store.save_case(case_obj)
 
         fallback_tz = case_obj.timezone_iana or profile.default_timezone
         evidence_list: list[Evidence] = []
         seen_ids: set[str] = set()
-        for fname, content in media_blobs:
-            stem = Path(fname).stem
+        for rel, content in media_blobs:
+            fname = rel.name
+            stem = rel.stem
+            sidecar_key = str(rel.with_suffix("")).lower()
+            raw_sidecar = sidecars.get(sidecar_key)
             try:
                 with Image.open(io.BytesIO(content)) as img:
                     if img.format not in ("JPEG", "PNG"):
@@ -225,14 +262,19 @@ async def import_case_zip(
                 suffix_idx += 1
             seen_ids.add(ev_id)
 
-            kind = _classify_evidence_kind(Path(fname), stem in sidecars)
+            kind = _classify_evidence_kind(Path(fname), raw_sidecar is not None)
             saved_path = store.save_file(case_id, ev_id, ext, content)
             sha = compute_file_sha256(saved_path)
 
             exif_info = extract_exif(saved_path, fallback_tz=fallback_tz) if kind == "photo" else None
             c2pa_info = extract_c2pa_summary(saved_path) if kind == "photo" else None
             dihedral_vals, dhash_val = compute_dihedral_hashes(saved_path) if kind == "photo" else (None, None)
-            slip_fields = SlipFields.model_validate(sidecars[stem]) if (kind == "slip" and stem in sidecars) else None
+            slip_fields = None
+            if kind == "slip" and raw_sidecar is not None:
+                try:
+                    slip_fields = SlipFields.model_validate(raw_sidecar)
+                except ValidationError:
+                    skipped_files.append(str(rel.with_suffix(".json")))
 
             evidence_list.append(
                 Evidence(
@@ -278,7 +320,7 @@ async def upload_evidence(
     slip_idx = sum(1 for e in existing_evidence if e.kind == "slip") + 1
 
     for i, file in enumerate(files):
-        content = await file.read()
+        content = await file.read(15 * 1024 * 1024 + 1)
         if len(content) > 15 * 1024 * 1024:
             raise HTTPException(status_code=400, detail=f"File {file.filename} exceeds 15 MB limit")
 

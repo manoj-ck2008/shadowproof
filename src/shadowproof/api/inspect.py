@@ -1,8 +1,11 @@
 """Inspection endpoints: Error Level Analysis (ELA), Auditor Overrides, Shadow Caliper, and raw evidence."""
 
+from datetime import datetime, timezone
 import io
 from functools import lru_cache
+import math
 from typing import Any
+import uuid
 
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse
@@ -14,8 +17,19 @@ from shadowproof.api.state import get_operator_signer, store
 from shadowproof.checks.shadow_caliper import evaluate_shadow_caliper
 from shadowproof.core.models import SlipFields
 from shadowproof.core.pipeline import analyze_case
+from shadowproof.crypto.signing import Ed25519Signer
 from shadowproof.observers.factory import ObserverChainFactory
 from shadowproof.observers.schemas import SceneAnalysis
+
+
+def _contains_non_finite(val: Any) -> bool:
+    if isinstance(val, float):
+        return not math.isfinite(val)
+    if isinstance(val, dict):
+        return any(_contains_non_finite(v) for v in val.values())
+    if isinstance(val, list):
+        return any(_contains_non_finite(v) for v in val)
+    return False
 
 router = APIRouter()
 Image.MAX_IMAGE_PIXELS = 50_000_000
@@ -82,11 +96,40 @@ class OverrideRequest(BaseModel):
 
 @router.get("/cases/{case_id}/overrides")
 async def list_auditor_overrides(case_id: str):
-    """Return signed auditor override history for a case."""
+    """Return signed auditor override history for a case with live signature verification status."""
     case = store.get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
-    return store.get_overrides(case_id)
+    _, pub_pem = get_operator_signer()
+    records = store.get_overrides(case_id)
+    out: list[dict[str, Any]] = []
+    for rec in records:
+        sig_b64 = rec.get("signature_b64")
+        if sig_b64:
+            unsigned_payload = {
+                "id": rec.get("id"),
+                "case_id": rec.get("case_id"),
+                "evidence_id": rec.get("evidence_id"),
+                "check_id": rec.get("check_id"),
+                "auditor_name": rec.get("auditor_name"),
+                "auditor_id": rec.get("auditor_id"),
+                "observed": rec.get("observed"),
+                "rationale": rec.get("rationale"),
+                "created_at": rec.get("created_at"),
+            }
+            valid = Ed25519Signer.verify_payload_signature(unsigned_payload, str(sig_b64), pub_pem)
+            if not valid:
+                # Backward-compatible check for records created before id/created_at were included.
+                legacy_payload = {
+                    k: unsigned_payload[k]
+                    for k in ("case_id", "evidence_id", "check_id", "auditor_name", "auditor_id", "observed", "rationale")
+                }
+                valid = Ed25519Signer.verify_payload_signature(legacy_payload, str(sig_b64), pub_pem)
+            rec["signature_valid"] = valid
+        else:
+            rec["signature_valid"] = None
+        out.append(rec)
+    return out
 
 
 @router.post("/cases/{case_id}/evidence/{evidence_id}/override")
@@ -106,6 +149,8 @@ async def submit_auditor_override(case_id: str, evidence_id: str, req: OverrideR
         )
     if not req.auditor_name.strip() or not req.rationale.strip():
         raise HTTPException(status_code=400, detail="auditor_name and rationale must not be empty")
+    if _contains_non_finite(req.observed):
+        raise HTTPException(status_code=400, detail="observed payload must not contain NaN or Infinity values")
 
     try:
         if req.check_id == "sun_scene":
@@ -115,8 +160,12 @@ async def submit_auditor_override(case_id: str, evidence_id: str, req: OverrideR
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Invalid observed payload for {req.check_id}: {exc}")
 
+    if _contains_non_finite(validated_obs):
+        raise HTTPException(status_code=400, detail="observed payload must not contain NaN or Infinity values")
+
     signer, _ = get_operator_signer()
     record_payload = {
+        "id": f"ovr_{uuid.uuid4().hex[:8]}",
         "case_id": case_id,
         "evidence_id": evidence_id,
         "check_id": req.check_id,
@@ -124,6 +173,7 @@ async def submit_auditor_override(case_id: str, evidence_id: str, req: OverrideR
         "auditor_id": req.auditor_id.strip() if req.auditor_id else None,
         "observed": validated_obs,
         "rationale": req.rationale.strip(),
+        "created_at": datetime.now(timezone.utc).isoformat(),
     }
     sig_b64, key_fp = signer.sign_payload(record_payload)
     record_payload["signature_b64"] = sig_b64
