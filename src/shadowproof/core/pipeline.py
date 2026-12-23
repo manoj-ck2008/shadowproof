@@ -15,10 +15,10 @@ from shadowproof.core.models import (
     Evidence,
     Step,
 )
-from shadowproof.core.config import AppThresholds, load_thresholds
+from shadowproof.core.config import AppThresholds
 from shadowproof.core.profiles import ForensicProfile, load_profile
 from shadowproof.core.registry import CheckContext, FunctionCheckPlugin, PluginRegistry
-from shadowproof.core.bands import compute_bands
+from shadowproof.core.bands import compute_bands, compute_triage_score
 from shadowproof.observers.protocol import Observer
 from shadowproof.checks.metadata import check_metadata
 from shadowproof.checks.editing import check_editing
@@ -31,8 +31,8 @@ from shadowproof.checks.tonnage_match import check_tonnage_match
 from shadowproof.checks.capacity import check_capacity
 from shadowproof.checks.energy_balance import check_energy_balance
 from shadowproof.checks.continuity import check_continuity, normalize_indian_plate, normalize_slip_no
-from shadowproof.checks.provenance import check_provenance
-from shadowproof.report.verify import compute_report_hash
+from shadowproof.checks.provenance import check_provenance, extract_c2pa_summary
+from shadowproof.crypto.canonical import compute_canonical_hash
 
 
 def build_default_registry() -> PluginRegistry:
@@ -72,6 +72,7 @@ def build_default_registry() -> PluginRegistry:
                         thresholds=ctx.profile.sun,
                         screening_note=ctx.profile.screening_note,
                         model_name=scene_read.model,
+                        fallback_tz=ctx.case.timezone_iana or ctx.profile.default_timezone,
                     )
                 )
         return res
@@ -102,6 +103,9 @@ def build_default_registry() -> PluginRegistry:
                 fp = ctx.store.get_file_path(ctx.case.id, ev.id)
                 if fp:
                     path_map[ev.id] = fp
+        pool_path_map = (
+            ctx.store.get_pool_path_map() if hasattr(ctx.store, "get_pool_path_map") else {}
+        )
         return check_duplicates(
             case_id=ctx.case.id,
             evidence_list=ctx.evidence_list,
@@ -109,6 +113,7 @@ def build_default_registry() -> PluginRegistry:
             thresholds=ctx.profile.duplicate,
             screening_note=ctx.profile.screening_note,
             path_map=path_map,
+            pool_path_map=pool_path_map,
         )
 
     def _run_geo(ctx: CheckContext) -> list[CheckResult]:
@@ -226,23 +231,29 @@ async def hydrate_observations(
     evidence_list: list[Evidence],
     store: Any,
     observer: Observer,
+    max_concurrency: int = 4,
 ) -> dict[str, Any]:
-    """Stage 1: Single-pass deduplicated observation hydration for photos and slips."""
+    """Stage 1: Single-pass bounded-concurrency observation hydration for photos and slips."""
     scene_reads: dict[str, Any] = {}
     seen_ids: set[str] = set()
+    sem = asyncio.Semaphore(max(1, max_concurrency))
 
     async def _read_photo(ev: Evidence) -> None:
-        f_path = store.get_file_path(case_id, ev.id)
-        if f_path:
-            scene_reads[ev.id] = await observer.read_scene(ev, f_path)
-
-    async def _read_slip(ev: Evidence) -> None:
-        if not ev.slip or not ev.slip.legible:
+        async with sem:
             f_path = store.get_file_path(case_id, ev.id)
             if f_path:
-                slip_read = await observer.read_slip(ev, f_path)
-                ev.slip = slip_read.fields
-                ev.slip_source = slip_read.source
+                if ev.c2pa is None:
+                    ev.c2pa = await asyncio.to_thread(extract_c2pa_summary, f_path)
+                scene_reads[ev.id] = await observer.read_scene(ev, f_path)
+
+    async def _read_slip(ev: Evidence) -> None:
+        async with sem:
+            if not ev.slip or not ev.slip.legible:
+                f_path = store.get_file_path(case_id, ev.id)
+                if f_path:
+                    slip_read = await observer.read_slip(ev, f_path)
+                    ev.slip = slip_read.fields
+                    ev.slip_source = slip_read.source
 
     tasks = []
     for ev in evidence_list:
@@ -288,11 +299,8 @@ async def analyze_case(
             merged.update(thresholds.model_dump())
             resolved_profile = ForensicProfile.model_validate(merged)
         else:
-            # Respect legacy thresholds.yaml overrides if present
-            legacy_cfg = load_thresholds()
-            merged = base.model_dump()
-            merged.update(legacy_cfg.model_dump())
-            resolved_profile = ForensicProfile.model_validate(merged)
+            # Profile YAML values take precedence over legacy thresholds.yaml defaults.
+            resolved_profile = base
 
     reg = registry or build_default_registry()
 
@@ -349,25 +357,29 @@ async def analyze_case(
     mat_count, mat_checks, warn_count, band, band_label = compute_bands(
         all_results, resolved_profile.band, resolved_profile.labels
     )
+    triage_score = compute_triage_score(all_results, resolved_profile.weights)
     await _emit(
         "summary",
         {
             "material_inconsistencies": mat_count,
             "material_checks": mat_checks,
             "warnings": warn_count,
+            "triage_score": triage_score,
             "band": band,
             "band_label": band_label,
         },
     )
 
     from typing import Literal
-    sources = [r.source for r in all_results]
+    sources = {r.source for r in all_results}
     ai_status: Literal["live", "cached", "heuristic", "off"]
-    if "heuristic" in sources:
-        ai_status = "heuristic"
-    elif "ai_live" in sources:
+    if "ai_live" in sources:
         ai_status = "live"
-    elif "ai_cached" in sources or "sidecar" in sources:
+    elif "ai_cached" in sources:
+        ai_status = "cached"
+    elif "heuristic" in sources:
+        ai_status = "heuristic"
+    elif "human_override" in sources or "ocr_local" in sources:
         ai_status = "cached"
     else:
         ai_status = "off"
@@ -393,7 +405,7 @@ async def analyze_case(
     )
 
     report_dict = draft_report.model_dump(mode="json")
-    rep_hash = compute_report_hash(report_dict)
+    rep_hash = compute_canonical_hash(report_dict)
     draft_report.report_hash = rep_hash
     report_dict["report_hash"] = rep_hash
 
@@ -402,7 +414,12 @@ async def analyze_case(
         draft_report.signature = sig
         report_dict["signature"] = sig.model_dump(mode="json")
 
-    store.save_report(case_id, report_dict, rep_hash)
+    if hasattr(store, "save_evidence_list"):
+        store.save_evidence_list(case_id, evidence_list)
+    try:
+        store.save_report(case_id, report_dict, rep_hash, triage_score=triage_score)
+    except TypeError:
+        store.save_report(case_id, report_dict, rep_hash)
 
     if case.origin == "user":
         new_pool_entries = []

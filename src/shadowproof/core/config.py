@@ -67,6 +67,36 @@ class EnergyBounds(BaseModel):
     warn_above_kwh_per_t: float
 
 
+def default_energy_bounds() -> dict[str, EnergyBounds]:
+    """Single source of truth for default process-class electricity bounds (kWh/t)."""
+    return {
+        "manual_dismantling": EnergyBounds(
+            fail_below_kwh_per_t=2.0, warn_below_kwh_per_t=5.0, warn_above_kwh_per_t=150.0
+        ),
+        "mechanical_shredding": EnergyBounds(
+            fail_below_kwh_per_t=25.0, warn_below_kwh_per_t=55.0, warn_above_kwh_per_t=450.0
+        ),
+        "pcb_recovery": EnergyBounds(
+            fail_below_kwh_per_t=60.0, warn_below_kwh_per_t=120.0, warn_above_kwh_per_t=900.0
+        ),
+        "plastic_extrusion": EnergyBounds(
+            fail_below_kwh_per_t=120.0, warn_below_kwh_per_t=220.0, warn_above_kwh_per_t=1200.0
+        ),
+    }
+
+
+def load_dotenv_safe(env_path: Path | None = None) -> bool:
+    """Load .env variables once if python-dotenv is installed; never raises."""
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        return False
+    target = env_path or (get_root_dir() / ".env")
+    if not target.exists():
+        return False
+    return bool(load_dotenv(target, override=False))
+
+
 class BandThresholds(BaseModel):
     high_min_inconsistencies: int = 2
     review_min_warnings: int = 2
@@ -90,9 +120,9 @@ class AppThresholds(BaseModel):
 
 
 def load_thresholds(config_path: Path | None = None) -> AppThresholds:
-    path = config_path or (get_root_dir() / "config" / "thresholds.yaml")
+    path = config_path or (get_package_dir() / "config" / "thresholds.yaml")
     if not path.exists():
-        path = get_package_dir() / "config" / "thresholds.yaml"
+        path = get_root_dir() / "config" / "thresholds.yaml"
     if path.exists():
         with open(path, "r", encoding="utf-8") as f:
             raw = yaml.safe_load(f) or {}
@@ -101,9 +131,9 @@ def load_thresholds(config_path: Path | None = None) -> AppThresholds:
 
 
 def load_weights(weights_path: Path | None = None) -> dict[str, Any]:
-    path = weights_path or (get_root_dir() / "config" / "weights.yaml")
+    path = weights_path or (get_package_dir() / "config" / "weights.yaml")
     if not path.exists():
-        path = get_package_dir() / "config" / "weights.yaml"
+        path = get_root_dir() / "config" / "weights.yaml"
     if path.exists():
         with open(path, "r", encoding="utf-8") as f:
             raw = yaml.safe_load(f) or {}
