@@ -148,7 +148,10 @@ def check_continuity(
                 case.plant_lat, case.plant_lon, fallback_tz=case.timezone_iana or "Asia/Kolkata"
             )
             p_dt = p.exif.taken_local
-            p_local = p_dt.astimezone(plant_tz).replace(tzinfo=None) if p_dt.tzinfo else p_dt
+            if p_dt.tzinfo and not (p.exif.tz_assumed and p.exif.tz_iana is None):
+                p_local = p_dt.astimezone(plant_tz).replace(tzinfo=None)
+            else:
+                p_local = p_dt.replace(tzinfo=None)
             for s in slips:
                 if s.slip is None:
                     continue

@@ -4,6 +4,7 @@ import html
 import io
 import logging
 import os
+import threading
 from typing import Any
 
 from reportlab.lib import colors
@@ -30,6 +31,7 @@ from shadowproof.report.charts import build_geo_radar_drawing, build_solar_curve
 logger = logging.getLogger("shadowproof.pdf")
 
 _UNICODE_FONT_READY: bool | None = None
+_FONT_LOCK = threading.Lock()
 
 
 def _ensure_unicode_fonts() -> tuple[str, str, str]:
@@ -39,30 +41,35 @@ def _ensure_unicode_fonts() -> tuple[str, str, str]:
         return "SP-Sans", "SP-Sans-Bold", "SP-Mono"
     if _UNICODE_FONT_READY is False:
         return "Helvetica", "Helvetica-Bold", "Courier"
-    candidates = [
-        (
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
-        ),
-        (
-            "C:/Windows/Fonts/arial.ttf",
-            "C:/Windows/Fonts/arialbd.ttf",
-            "C:/Windows/Fonts/consola.ttf",
-        ),
-    ]
-    for reg, bold, mono in candidates:
-        if os.path.exists(reg) and os.path.exists(bold) and os.path.exists(mono):
-            try:
-                pdfmetrics.registerFont(TTFont("SP-Sans", reg))
-                pdfmetrics.registerFont(TTFont("SP-Sans-Bold", bold))
-                pdfmetrics.registerFont(TTFont("SP-Mono", mono))
-                _UNICODE_FONT_READY = True
-                return "SP-Sans", "SP-Sans-Bold", "SP-Mono"
-            except Exception as exc:
-                logger.debug("Skipping TTF font registration: %s", exc)
-    _UNICODE_FONT_READY = False
-    return "Helvetica", "Helvetica-Bold", "Courier"
+    with _FONT_LOCK:
+        if _UNICODE_FONT_READY is True:
+            return "SP-Sans", "SP-Sans-Bold", "SP-Mono"
+        if _UNICODE_FONT_READY is False:
+            return "Helvetica", "Helvetica-Bold", "Courier"
+        candidates = [
+            (
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+            ),
+            (
+                "C:/Windows/Fonts/arial.ttf",
+                "C:/Windows/Fonts/arialbd.ttf",
+                "C:/Windows/Fonts/consola.ttf",
+            ),
+        ]
+        for reg, bold, mono in candidates:
+            if os.path.exists(reg) and os.path.exists(bold) and os.path.exists(mono):
+                try:
+                    pdfmetrics.registerFont(TTFont("SP-Sans", reg))
+                    pdfmetrics.registerFont(TTFont("SP-Sans-Bold", bold))
+                    pdfmetrics.registerFont(TTFont("SP-Mono", mono))
+                    _UNICODE_FONT_READY = True
+                    return "SP-Sans", "SP-Sans-Bold", "SP-Mono"
+                except Exception as exc:
+                    logger.debug("Skipping TTF font registration: %s", exc)
+        _UNICODE_FONT_READY = False
+        return "Helvetica", "Helvetica-Bold", "Courier"
 
 
 class NumberedCanvas(canvas.Canvas):
@@ -244,19 +251,19 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
 
     case_table_data = [
         [
-            Paragraph(f"<b>Case ID:</b> {clean_pdf_text(case_id)}", body_style),
-            Paragraph(f"<b>Coordinates:</b> {clean_pdf_text(coords_str)}", body_style),
-            Paragraph(f"<b>Generated:</b> {clean_pdf_text(str(generated_at)[:19])} UTC", body_style),
+            Paragraph(f"<b>Case ID:</b> {_fmt(case_id)}", body_style),
+            Paragraph(f"<b>Coordinates:</b> {_fmt(coords_str)}", body_style),
+            Paragraph(f"<b>Generated:</b> {_fmt(str(generated_at)[:19])} UTC", body_style),
         ],
         [
-            Paragraph(f"<b>Facility:</b> {clean_pdf_text(recycler)}", body_style),
-            Paragraph(f"<b>Period:</b> {clean_pdf_text(period)}", body_style),
+            Paragraph(f"<b>Facility:</b> {_fmt(recycler)}", body_style),
+            Paragraph(f"<b>Period:</b> {_fmt(period)}", body_style),
             Paragraph(f"<b>Duration:</b> {elapsed_ms} ms", body_style),
         ],
         [
             Paragraph(f"<b>Claimed Tonnage:</b> {claimed_t:.2f} t", body_style),
             Paragraph(f"<b>Monthly Claim / Cap:</b> {monthly_t:.2f} / {capacity_t:.2f} t", body_style),
-            Paragraph(f"<b>AI Observer Mode:</b> {clean_pdf_text(report_dict.get('ai_status', 'off')).upper()}", body_style),
+            Paragraph(f"<b>AI Observer Mode:</b> {_fmt(report_dict.get('ai_status', 'off')).upper()}", body_style),
         ],
     ]
 
@@ -301,8 +308,8 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
     banner_data = [
         [
             Paragraph(
-                f"<font size='11' color='{band_text_color.hexval()}'><b>{clean_pdf_text(status_headline)}</b></font><br/>"
-                f"<font size='8' color='{colors.HexColor('#475569').hexval()}'>{clean_pdf_text(status_sub)}</font>",
+                f"<font size='11' color='{band_text_color.hexval()}'><b>{_fmt(status_headline)}</b></font><br/>"
+                f"<font size='8' color='{colors.HexColor('#475569').hexval()}'>{_fmt(status_sub)}</font>",
                 body_style,
             )
         ]
@@ -368,10 +375,10 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
             st_badge = "PASS"
 
         q_data.append([
-            Paragraph(clean_pdf_text(q_text), body_bold),
-            Paragraph(clean_pdf_text(", ".join(c_list)), mono_style),
+            Paragraph(_fmt(q_text), body_bold),
+            Paragraph(_fmt(", ".join(c_list)), mono_style),
             Paragraph(f"<font color='{st_color}'><b>{st_badge}</b></font>", body_bold),
-            Paragraph(clean_pdf_text(summ), body_style),
+            Paragraph(_fmt(summ), body_style),
         ])
 
     q_table = Table(q_data, colWidths=[160, 110, 60, 210])
@@ -419,12 +426,12 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
             [
                 Paragraph(
                     f"<font color='{badge_color}'><b>{badge_text}</b></font> "
-                    f"<b>{clean_pdf_text(title)}</b> "
-                    f"<font color='#64748b' size='7.5'>({clean_pdf_text(cid)})</font>",
+                    f"<b>{_fmt(title)}</b> "
+                    f"<font color='#64748b' size='7.5'>({_fmt(cid)})</font>",
                     body_style,
                 ),
                 Paragraph(
-                    f"<font color='#64748b'>Evidence: {clean_pdf_text(', '.join(evidence_ids) if evidence_ids else 'Case scope')}</font>",
+                    f"<font color='#64748b'>Evidence: {_fmt(', '.join(evidence_ids) if evidence_ids else 'Case scope')}</font>",
                     body_style,
                 ),
             ]
@@ -439,7 +446,7 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
             ("RIGHTPADDING", (0, 0), (-1, -1), 6),
         ]))
 
-        flowables_for_finding = [finding_head_table, Spacer(1, 2), Paragraph(clean_pdf_text(summary), body_style), Spacer(1, 3)]
+        flowables_for_finding = [finding_head_table, Spacer(1, 2), Paragraph(_fmt(summary), body_style), Spacer(1, 3)]
 
         if derivation:
             d_rows = [
@@ -453,8 +460,8 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
                 source_tag = step.get("tag") or ("[AI reading]" if step.get("kind") == "ai" else "[Computed]")
                 d_rows.append([
                     Paragraph(str(s_idx), mono_style),
-                    Paragraph(clean_pdf_text(source_tag), mono_style),
-                    Paragraph(clean_pdf_text(step.get("text", "")), body_style),
+                    Paragraph(_fmt(source_tag), mono_style),
+                    Paragraph(_fmt(step.get("text", "")), body_style),
                 ])
 
             d_table = Table(d_rows, colWidths=[24, 116, 400])
@@ -484,7 +491,7 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
         if threshold_note:
             flowables_for_finding.append(Spacer(1, 2))
             flowables_for_finding.append(Paragraph(
-                f"<b>Threshold note:</b> {clean_pdf_text(threshold_note)}",
+                f"<b>Threshold note:</b> {_fmt(threshold_note)}",
                 body_muted,
             ))
 
@@ -551,12 +558,12 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
         sha_short = (ev.get("sha256") or "")[:12] + "..."
 
         ev_table_data.append([
-            Paragraph(clean_pdf_text(eid), body_bold),
-            Paragraph(clean_pdf_text(ekind), body_style),
-            Paragraph(clean_pdf_text(erole), body_style),
-            Paragraph(clean_pdf_text(str(time_taken)[:19]), body_style),
-            Paragraph(clean_pdf_text(loc_str), body_style),
-            Paragraph(clean_pdf_text(sha_short), mono_style),
+            Paragraph(_fmt(eid), body_bold),
+            Paragraph(_fmt(ekind), body_style),
+            Paragraph(_fmt(erole), body_style),
+            Paragraph(_fmt(str(time_taken)[:19]), body_style),
+            Paragraph(_fmt(loc_str), body_style),
+            Paragraph(_fmt(sha_short), mono_style),
         ])
 
     ev_table = Table(ev_table_data, colWidths=[36, 44, 70, 130, 140, 120])
@@ -592,7 +599,7 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
             for tid, timg in thumb_images:
                 cell_flowables: list[Any] = [
                     timg,
-                    Paragraph(f"<font size='7' color='#64748b'>{clean_pdf_text(tid)}</font>", body_style),
+                    Paragraph(f"<font size='7' color='#64748b'>{_fmt(tid)}</font>", body_style),
                 ]
                 row_items.append(cell_flowables)
                 if len(row_items) == 4:
@@ -627,18 +634,18 @@ def generate_pdf_report(report_dict: dict[str, Any], store: Any | None = None) -
     sig_info = report_dict.get("signature")
     sig_line = ""
     if isinstance(sig_info, dict) and sig_info.get("key_fingerprint"):
-        sig_line = f"<br/><b>Ed25519 Key:</b> <font name='Courier' size='7'>{clean_pdf_text(sig_info.get('key_fingerprint'))}</font>"
+        sig_line = f"<br/><b>Ed25519 Key:</b> <font name='{font_mono}' size='7'>{_fmt(sig_info.get('key_fingerprint'))}</font>"
 
     verify_left_content = [
         Paragraph("<b>Cryptographic Integrity Verification</b>", body_bold),
         Spacer(1, 2),
         Paragraph(
-            f"<b>Canonical SHA-256:</b> <font name='Courier' size='7'>{clean_pdf_text(report_hash)}</font>{sig_line}",
+            f"<b>Canonical SHA-256:</b> <font name='{font_mono}' size='7'>{_fmt(report_hash)}</font>{sig_line}",
             body_style,
         ),
         Spacer(1, 2),
         Paragraph(
-            f"<b>Verify URL:</b> <font name='Courier' size='7'>{clean_pdf_text(verify_url)}</font>",
+            f"<b>Verify URL:</b> <font name='{font_mono}' size='7'>{_fmt(verify_url)}</font>",
             body_style,
         ),
         Spacer(1, 3),

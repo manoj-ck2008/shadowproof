@@ -177,7 +177,7 @@ def _hashes_for_evidence(ev: Evidence) -> list[str]:
 
 def _hashes_for_pool_entry(entry: dict[str, Any]) -> list[str]:
     dihedral = entry.get("dihedral_hashes")
-    if dihedral:
+    if dihedral and len(dihedral) == 8:
         return list(dihedral)
     p0 = entry.get("phash")
     p4 = entry.get("phash_mirror")

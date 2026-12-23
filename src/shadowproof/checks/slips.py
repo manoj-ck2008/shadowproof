@@ -84,7 +84,7 @@ def check_slip_math(
     derivation: list[Step] = [
         step_input(f"Slip {evidence.id} stated values: Gross {gross:,.0f} kg, Tare {tare:,.0f} kg, Net {net:,.0f} kg."),
         step_calc(f"Gross {gross:,.0f} - Tare {tare:,.0f} = {expected_net:,.0f} kg; slip states {net:,.0f} kg; difference {diff:+,.0f} kg."),
-        step_rule(f"Tolerance threshold is {t.tolerance_kg:,.0f} kg ({screening_note or 'Screening threshold'})."),
+        step_rule(f"Tolerance threshold is {t.tolerance_kg:,.0f} kg ({(screening_note or 'Screening threshold').rstrip('.')})."),
     ]
 
     data = {

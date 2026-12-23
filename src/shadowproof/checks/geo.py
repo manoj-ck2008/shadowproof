@@ -112,6 +112,7 @@ def check_geo(
     results: list[CheckResult] = []
 
     photos = [e for e in evidence_list if e.kind == "photo"]
+    plant_unspecified = plant_lat == 0.0 and plant_lon == 0.0 and not plant_polygon_geojson
     points_data: list[dict[str, Any]] = []
 
     for p in photos:
@@ -131,6 +132,40 @@ def check_geo(
                         step_result("Plant proximity cannot be evaluated without coordinates."),
                     ],
                     data={"distance_m": None},
+                    source="deterministic",
+                    threshold_note=screening_note,
+                )
+            )
+            continue
+
+        if plant_unspecified:
+            points_data.append(
+                {
+                    "evidence_id": p.id,
+                    "lat": exif.lat,
+                    "lon": exif.lon,
+                    "distance_m": None,
+                    "bearing_deg": None,
+                    "compass": None,
+                    "nearest_place": nearest_place(exif.lat, exif.lon),
+                    "inside_polygon": False,
+                    "device": _device_signature(exif) or None,
+                }
+            )
+            results.append(
+                CheckResult(
+                    id="geo",
+                    question="places_times",
+                    scope="item",
+                    evidence_ids=[p.id],
+                    status="info",
+                    title=f"Plant coordinates not specified for {p.id}",
+                    summary="Facility coordinates were not provided; plant proximity check skipped.",
+                    derivation=[
+                        step_input("Registered plant latitude/longitude not recorded."),
+                        step_result("Proximity evaluation skipped until facility coordinates are supplied."),
+                    ],
+                    data={"distance_m": None, "lat": exif.lat, "lon": exif.lon},
                     source="deterministic",
                     threshold_note=screening_note,
                 )

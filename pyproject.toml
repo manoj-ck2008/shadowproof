@@ -95,7 +95,7 @@ shadowproof-mcp = "shadowproof.mcp.server:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-shadowproof = ["py.typed", "data/*.json", "profiles/*.yaml", "config/*.yaml"]
+shadowproof = ["py.typed", "data/*.json", "profiles/*.yaml", "config/*.yaml", "frontend_dist/**/*"]
 
 [tool.ruff]
 line-length = 110
