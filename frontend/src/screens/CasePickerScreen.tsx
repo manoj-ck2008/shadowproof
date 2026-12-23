@@ -139,15 +139,15 @@ export const CasePickerScreen: React.FC = () => {
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
             <div className="font-mono text-xs uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
-              Physical &amp; Documentary Evidence Screening Engine
+              Physical &amp; Documentary Evidence Screening
             </div>
             <h1 className="mt-1 text-2xl font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-              Verify recycling &amp; field evidence against physical constraints
+              Check recycling &amp; field evidence against physics
             </h1>
             <p className="mt-2 max-w-2xl text-sm" style={{ color: 'var(--text-muted)' }}>
               Every finding cross-checks two independent facts: solar geometry vs EXIF clock, net mass vs
-              facility utility electricity, GPS velocity vs road physics, dihedral image history, and C2PA
-              Content Credentials.
+              utility electricity, GPS speed vs road physics, rotated/mirrored/cropped photo reuse, and
+              C2PA Content Credentials.
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
@@ -155,7 +155,7 @@ export const CasePickerScreen: React.FC = () => {
               <ArrowLeftRight size={14} /> Compare Case A vs Case B
             </button>
             <button type="button" onClick={() => setScreen('capture')} className="btn-secondary text-xs">
-              Field Capture PWA
+              Field Capture
             </button>
           </div>
         </div>
@@ -219,7 +219,7 @@ export const CasePickerScreen: React.FC = () => {
                     <Scale size={12} /> {c.declared_bundle_t ?? '--'} t claimed
                   </div>
                   <div>
-                    {c.photo_count ?? 0} photos · {c.slip_count ?? 0} slips
+                    {c.photo_count ?? 0} {(c.photo_count ?? 0) === 1 ? 'photo' : 'photos'} · {c.slip_count ?? 0} {(c.slip_count ?? 0) === 1 ? 'slip' : 'slips'}
                   </div>
                 </div>
               </div>
@@ -228,7 +228,7 @@ export const CasePickerScreen: React.FC = () => {
                 type="button"
                 disabled={loadingKey !== null}
                 onClick={() => void handleLoadDemo(c.key)}
-                className="btn-primary mt-5 w-full justify-center text-xs"
+                className="btn-secondary mt-5 w-full justify-center text-xs"
               >
                 {loadingKey === c.key ? (
                   <>
@@ -268,7 +268,7 @@ export const CasePickerScreen: React.FC = () => {
             >
               {profiles.map((p) => (
                 <option key={p.profile_id} value={p.profile_id}>
-                  {p.display_name} ({p.jurisdiction})
+                  {p.display_name}
                 </option>
               ))}
             </select>

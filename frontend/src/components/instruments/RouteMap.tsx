@@ -33,12 +33,16 @@ export const RouteMap: React.FC<RouteMapProps> = ({
 
     const mountMap = async () => {
       try {
-        // Dynamically import maplibre-gl so the main workstation bundle stays lean.
-        const [{ Map: MapLibreMap, LngLatBounds }] = await Promise.all([
+        // Dynamically import maplibre-gl and its worker so the main bundle stays lean and works offline.
+        const [{ Map: MapLibreMap, LngLatBounds, setWorkerUrl }, workerMod] = await Promise.all([
           import('maplibre-gl'),
+          import('maplibre-gl/dist/maplibre-gl-worker.mjs?url'),
           import('maplibre-gl/dist/maplibre-gl.css'),
         ]);
         if (cancelled || !mapContainerRef.current) return;
+        if (workerMod?.default) {
+          setWorkerUrl(workerMod.default);
+        }
 
         const isLight = document.documentElement.getAttribute('data-theme') === 'light';
         const bgCol = isLight ? '#f8fafc' : '#0b111e';
@@ -175,15 +179,14 @@ export const RouteMap: React.FC<RouteMapProps> = ({
 
   return (
     <div
-      className="mt-3 rounded-lg border p-3"
+      className="mt-3 rounded-lg p-3"
       style={{
         backgroundColor: 'var(--bg-inset)',
-        borderColor: 'var(--border-subtle)',
       }}
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-          Geospatial &amp; Transit Telemetry ({points.length} geotags · {legs.length} legs)
+          Geospatial &amp; transit ({points.length} {points.length === 1 ? 'geotag' : 'geotags'} · {legs.length} {legs.length === 1 ? 'leg' : 'legs'})
         </div>
         <div className="flex items-center gap-1.5">
           <button
@@ -237,18 +240,17 @@ export const RouteMap: React.FC<RouteMapProps> = ({
           {legs.map((leg, i) => (
             <div
               key={i}
-              className="flex items-center justify-between rounded border px-2.5 py-1.5 font-mono text-[11px]"
+              className="flex items-center justify-between gap-2 rounded px-2.5 py-1.5 font-mono text-[11px]"
               style={{
                 backgroundColor: 'var(--bg-card)',
-                borderColor: 'var(--border-subtle)',
                 color: 'var(--text-muted)',
               }}
             >
-              <span>
+              <span className="shrink-0 whitespace-nowrap font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {leg.from} → {leg.to}
               </span>
-              <span>
-                {leg.km} km ({leg.road_km ?? leg.km} km road) · {leg.road_kmh ?? leg.kmh} km/h
+              <span className="truncate whitespace-nowrap">
+                {leg.road_km ?? leg.km} km road · {leg.road_kmh ?? leg.kmh} km/h
               </span>
             </div>
           ))}

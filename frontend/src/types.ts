@@ -138,6 +138,7 @@ export interface CaseReport {
   material_inconsistencies: number;
   material_checks: string[];
   warnings: number;
+  triage_score?: number;
   band: 'LOW' | 'REVIEW' | 'HIGH';
   band_label: string;
   ai_status: 'live' | 'cached' | 'heuristic' | 'off';
@@ -155,6 +156,7 @@ export interface CaseListItem {
   band_label: string;
   material_inconsistencies: number;
   warnings: number;
+  triage_score?: number;
   report_hash: string;
 }
 

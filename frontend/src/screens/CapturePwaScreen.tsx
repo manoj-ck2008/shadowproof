@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Camera, Download, MapPin, Play, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Camera, Download, MapPin, Play, ShieldCheck } from 'lucide-react';
 import { createCase, uploadEvidence } from '../api';
 import { useAppStore } from '../store';
 
@@ -37,7 +37,7 @@ async function signManifestEcdsa(payloadJson: string): Promise<{ signatureB64: s
 }
 
 export const CapturePwaScreen: React.FC = () => {
-  const { startAnalysis, loadQueue } = useAppStore();
+  const { startAnalysis, loadQueue, exitCapture } = useAppStore();
 
   const [photo, setPhoto] = useState<File | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
@@ -124,13 +124,19 @@ export const CapturePwaScreen: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
+    <div className="mx-auto max-w-3xl space-y-4">
+      <div className="flex items-center">
+        <button type="button" onClick={exitCapture} className="btn-secondary text-xs">
+          <ArrowLeft size={14} /> Back
+        </button>
+      </div>
+
       <section className="card space-y-4 p-6">
         <div className="flex items-center gap-2.5">
           <Camera size={20} style={{ color: 'var(--accent)' }} />
           <div>
             <h1 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-              Cryptographic Field Capture Workbench (PWA)
+              Cryptographic Field Capture Workbench
             </h1>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
               Captures site photography offline, attaches local wall-clock &amp; GPS coordinates, computes
@@ -146,12 +152,13 @@ export const CapturePwaScreen: React.FC = () => {
               type="text"
               value={recycler}
               onChange={(e) => setRecycler(e.target.value)}
-              className="w-full rounded border px-2.5 py-1.5"
+              className="h-9 w-full rounded border px-2.5 py-1.5"
               style={{ backgroundColor: 'var(--bg-inset)', borderColor: 'var(--border-strong)' }}
             />
           </label>
-          <div className="flex flex-col justify-end text-xs">
-            <button type="button" onClick={sampleLocation} className="btn-secondary justify-center">
+          <div className="flex flex-col text-xs">
+            <span className="mb-1 block font-semibold">Device GPS</span>
+            <button type="button" onClick={sampleLocation} className="btn-secondary h-9 justify-center">
               <MapPin size={14} /> Lock Device GPS
             </button>
             <div className="mt-1 font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { RotateCcw, Ruler, X } from 'lucide-react';
 import { evaluateShadowCaliper, getEvidenceFileUrl } from '../../api';
@@ -23,7 +23,6 @@ export const ShadowCaliperModal: React.FC<ShadowCaliperModalProps> = ({
   sunCurve,
   claimedElevDeg,
 }) => {
-  const imgRef = useRef<HTMLImageElement | null>(null);
   const [imgSize, setImgSize] = useState<{ w: number; h: number }>({ w: 1280, h: 853 });
   const [points, setPoints] = useState<Pt[]>([]);
   const [result, setResult] = useState<CaliperResult | null>(null);
@@ -143,7 +142,6 @@ export const ShadowCaliperModal: React.FC<ShadowCaliperModalProps> = ({
           <div className="mt-4 flex justify-center rounded-lg border p-2" style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-inset)' }}>
             <div className="relative inline-block max-w-full cursor-crosshair leading-none">
               <img
-                ref={imgRef}
                 src={getEvidenceFileUrl(caseId, evidenceId)}
                 alt={`Shadow caliper canvas for ${evidenceId}`}
                 onLoad={handleImageLoad}

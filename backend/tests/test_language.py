@@ -39,10 +39,15 @@ def get_string_literals_from_file(file_path: Path) -> list[tuple[int, str]]:
 def test_no_banned_words_in_checks_and_reports():
     """Verify checks, report code, and frontend contain no banned words in user-facing string literals."""
     scan_dirs = [
+        ROOT_DIR / "src" / "shadowproof" / "api",
         ROOT_DIR / "src" / "shadowproof" / "checks",
-        ROOT_DIR / "src" / "shadowproof" / "report",
         ROOT_DIR / "src" / "shadowproof" / "cli",
+        ROOT_DIR / "src" / "shadowproof" / "core",
+        ROOT_DIR / "src" / "shadowproof" / "crypto",
         ROOT_DIR / "src" / "shadowproof" / "mcp",
+        ROOT_DIR / "src" / "shadowproof" / "observers",
+        ROOT_DIR / "src" / "shadowproof" / "report",
+        ROOT_DIR / "src" / "shadowproof" / "storage",
         ROOT_DIR / "backend" / "app" / "checks",
         ROOT_DIR / "backend" / "app" / "report",
     ]
@@ -52,7 +57,7 @@ def test_no_banned_words_in_checks_and_reports():
     for d in scan_dirs:
         if not d.exists():
             continue
-        for py_file in d.glob("*.py"):
+        for py_file in d.rglob("*.py"):
             literals = get_string_literals_from_file(py_file)
             for line_no, text in literals:
                 words = set(re.findall(r"\b[a-zA-Z]+\b", text.lower()))

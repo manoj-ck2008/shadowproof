@@ -9,11 +9,13 @@ import {
   HealthStatus,
 } from './types';
 import {
+  apiFetch,
   fetchCaseReport,
   fetchCasesList,
   fetchConfig,
   fetchHealth,
   loadDemoCase,
+  setAuthRequiredHandler,
 } from './api';
 
 export type Screen = 'picker' | 'results' | 'report' | 'capture';
@@ -40,6 +42,8 @@ function initialScreenFromLocation(): Screen {
 
 interface AppState {
   screen: Screen;
+  previousScreen: Screen;
+  authPromptOpen: boolean;
   health: HealthStatus | null;
   config: AppConfig | null;
   casesQueue: CaseListItem[];
@@ -59,6 +63,8 @@ interface AppState {
   activePillarFilter: string | null;
 
   setScreen: (screen: Screen) => void;
+  setAuthPromptOpen: (open: boolean) => void;
+  exitCapture: () => void;
   loadHealth: () => Promise<void>;
   loadQueue: () => Promise<void>;
   setActiveCaseId: (caseId: string) => void;
@@ -77,6 +83,8 @@ interface AppState {
 
 export const useAppStore = create<AppState>((set, get) => ({
   screen: initialScreenFromLocation(),
+  previousScreen: 'picker',
+  authPromptOpen: false,
   health: null,
   config: null,
   casesQueue: [],
@@ -95,7 +103,18 @@ export const useAppStore = create<AppState>((set, get) => ({
   tourOpen: false,
   activePillarFilter: null,
 
-  setScreen: (screen) => set({ screen }),
+  setScreen: (screen) =>
+    set((state) => ({
+      previousScreen: state.screen === 'capture' ? state.previousScreen : state.screen,
+      screen,
+    })),
+
+  setAuthPromptOpen: (open) => set({ authPromptOpen: open }),
+
+  exitCapture: () =>
+    set((state) => ({
+      screen: state.previousScreen === 'capture' ? 'picker' : state.previousScreen,
+    })),
 
   loadHealth: async () => {
     try {
@@ -179,8 +198,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       const [idA, idB] = await Promise.all([loadDemoCase('caseA'), loadDemoCase('caseB')]);
       const [resA, resB] = await Promise.all([
-        fetch(`/api/cases/${idA}/analyze`, { method: 'POST' }),
-        fetch(`/api/cases/${idB}/analyze`, { method: 'POST' }),
+        apiFetch(`/api/cases/${idA}/analyze`, { method: 'POST' }),
+        apiFetch(`/api/cases/${idB}/analyze`, { method: 'POST' }),
       ]);
       if (!resA.ok || !resB.ok) throw new Error('Compare analysis failed');
       const [repA, repB]: [CaseReport, CaseReport] = await Promise.all([
@@ -240,7 +259,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       activePillarFilter: null,
     });
 
-    const eventSource = new EventSource(`/api/cases/${caseId}/analyze/stream`);
+    const eventSource = new EventSource(`/api/cases/${caseId}/analyze/stream`, { withCredentials: true });
     activeEventSource = eventSource;
 
     eventSource.addEventListener('check', (e) => {
@@ -290,3 +309,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 }));
+
+setAuthRequiredHandler(() => {
+  useAppStore.getState().setAuthPromptOpen(true);
+});

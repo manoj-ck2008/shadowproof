@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Tabs from '@radix-ui/react-tabs';
-import { Check, Copy, FileCheck, ShieldAlert, X } from 'lucide-react';
+import { Check, Copy, FileCheck, Loader2, ShieldAlert, X } from 'lucide-react';
 import {
   getEvidenceElaUrl,
   getEvidenceFileUrl,
@@ -42,10 +42,16 @@ export const EvidenceInspectorDrawer: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [overrideError, setOverrideError] = useState<string | null>(null);
   const [overrideSuccess, setOverrideSuccess] = useState<string | null>(null);
+  const [elaLoaded, setElaLoaded] = useState(false);
 
   useEffect(() => {
     if (!item) return;
     setOverrideCheck(item.kind === 'slip' ? 'slip_math' : 'sun_scene');
+    setOverrideTod('daylight');
+    setOverrideSky(true);
+    setOverrideShadows(false);
+    setOverrideArtificial(false);
+    setOverrideRationale('');
     setSlipGross(item.slip?.gross_kg != null ? String(item.slip.gross_kg) : '');
     setSlipTare(item.slip?.tare_kg != null ? String(item.slip.tare_kg) : '');
     setSlipNet(item.slip?.net_kg != null ? String(item.slip.net_kg) : '');
@@ -54,6 +60,7 @@ export const EvidenceInspectorDrawer: React.FC = () => {
     setSlipVehicle(item.slip?.vehicle_no || '');
     setOverrideError(null);
     setOverrideSuccess(null);
+    setElaLoaded(false);
   }, [item?.id]);
 
   if (!activeCaseId || !item) return null;
@@ -219,7 +226,9 @@ export const EvidenceInspectorDrawer: React.FC = () => {
                   </div>
                   <div>
                     <div className="text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>Linked Checks</div>
-                    <div className="font-mono">{itemResults.length} evaluations</div>
+                    <div className="font-mono">
+                      {itemResults.length} {itemResults.length === 1 ? 'evaluation' : 'evaluations'}
+                    </div>
                   </div>
                 </div>
 
@@ -303,12 +312,22 @@ export const EvidenceInspectorDrawer: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                <div className="overflow-hidden rounded-lg border" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div
+                  className="relative overflow-hidden rounded-lg border p-2"
+                  style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-inset)' }}
+                >
+                  {!elaLoaded && (
+                    <div className="flex h-64 w-full items-center justify-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      <Loader2 size={15} className="animate-spin" style={{ color: 'var(--accent)' }} />
+                      Computing Error Level Analysis heatmap…
+                    </div>
+                  )}
                   <img
                     src={getEvidenceElaUrl(activeCaseId, item.id)}
                     alt={`Error Level Analysis heatmap for ${item.id}`}
-                    className="max-h-80 w-full object-contain"
-                    style={{ backgroundColor: '#000000' }}
+                    onLoad={() => setElaLoaded(true)}
+                    onError={() => setElaLoaded(true)}
+                    className={`max-h-80 w-full rounded object-contain transition-opacity ${elaLoaded ? 'opacity-100' : 'hidden opacity-0'}`}
                   />
                 </div>
               </Tabs.Content>

@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { AuthUnlockDialog } from './components/AuthUnlockDialog';
 import { Footer } from './components/Footer';
 import { GuidedTour } from './components/GuidedTour';
 import { Header } from './components/Header';
@@ -38,6 +39,7 @@ export const App: React.FC = () => {
       <Footer />
       <EvidenceInspectorDrawer />
       <GuidedTour />
+      <AuthUnlockDialog />
     </div>
   );
 };

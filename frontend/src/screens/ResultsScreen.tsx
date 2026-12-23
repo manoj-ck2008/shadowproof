@@ -110,14 +110,27 @@ export const ResultsScreen: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2">
                 <span className={bandClass(report.band)}>{report.band_label}</span>
                 <span className="badge badge-info font-mono">
-                  {report.material_inconsistencies} material inconsistencies · {report.warnings} warnings
+                  {report.material_inconsistencies}{' '}
+                  {report.material_inconsistencies === 1 ? 'inconsistency' : 'inconsistencies'} ·{' '}
+                  {report.warnings} {report.warnings === 1 ? 'warning' : 'warnings'}
                 </span>
+                {typeof report.triage_score === 'number' && report.triage_score > 0 && (
+                  <span
+                    className="badge badge-source font-mono"
+                    title="Relative triage queue ordering aid only; does not determine the review band"
+                  >
+                    Triage {report.triage_score}
+                  </span>
+                )}
                 <span className="badge badge-source font-mono">
                   {report.elapsed_ms} ms · AI: {report.ai_status}
                 </span>
               </div>
               <h1 className="mt-2 text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-                {activeCase.name} ({activeCase.recycler})
+                {activeCase.name}
+                {activeCase.recycler && !activeCase.name.includes(activeCase.recycler)
+                  ? ` · ${activeCase.recycler}`
+                  : ''}
               </h1>
               <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
                 <span>Digest ({report.canon_version || 'v1'}): {report.report_hash.slice(0, 16)}…</span>

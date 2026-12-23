@@ -244,4 +244,104 @@ def test_no_api_import_cycle():
     import shadowproof.api.main
     assert shadowproof.api.main.app is not None
     assert not hasattr(shadowproof.api, "app")
-    assert io.BytesIO is not None
+
+
+def test_wave6_security_geo_pool_override_and_auth(tmp_path, monkeypatch):
+    # 1. Null Island (0, 0) skips plant proximity check with status='info'
+    t0 = datetime(2026, 9, 12, 10, 0, tzinfo=timezone.utc)
+    p1 = Evidence(id="N1", case_id="cn", kind="photo", filename="N1.jpg", sha256="n1", exif=ExifInfo(taken_local=t0, lat=12.97, lon=77.59))
+    geo_res = check_geo([p1], 0.0, 0.0)
+    assert any(r.status == "info" and "not specified" in r.title.lower() for r in geo_res)
+
+    # 2. Historical pool row with only d0 + d4 must expose horizontal_mirror, never rot90/rot270
+    repo = SQLiteCaseRepository(data_dir=tmp_path)
+    with repo._connect() as conn:
+        conn.execute("DELETE FROM phash_index")
+        conn.execute(
+            """
+            INSERT INTO phash_index (case_id, evidence_id, origin, phash_d0, phash_d4)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            ("seed", "HIST_M", "seed", "0000000000000000", "ffffffffffffffff"),
+        )
+        conn.commit()
+    pool = repo.get_pool()
+    assert len(pool) == 1
+    assert pool[0]["dihedral_hashes"] == []
+    assert pool[0]["phash_mirror"] == "ffffffffffffffff"
+
+    # 3. Streaming zip cap aborts oversized archive
+    big_zip = tmp_path / "bomb.zip"
+    monkeypatch.setattr("shadowproof.core.engine.MAX_BUNDLE_UNCOMPRESSED_BYTES", 1024)
+    with zipfile.ZipFile(big_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("huge.txt", b"A" * 4096)
+    with pytest.raises(ValueError, match="100 MB uncompressed limit"):
+        _safe_extract_zip(big_zip, tmp_path / "out_bomb")
+
+    # 4. import-zip blocks case.json mass-assignment & handles sidecars cleanly
+    client = TestClient(app)
+    zbuf = io.BytesIO()
+    img_buf = io.BytesIO()
+    Image.new("RGB", (64, 64), (120, 120, 120)).save(img_buf, format="JPEG")
+    with zipfile.ZipFile(zbuf, "w") as zf:
+        zf.writestr("case.json", json.dumps({"name": "Safe Zip", "origin": "demo", "demo_key": "caseA", "profile_id": "carbon_mrv"}))
+        zf.writestr("sub/S1.jpg", img_buf.getvalue())
+        zf.writestr("sub/S1.json", json.dumps({"gross_kg": "not-a-number"}))
+    zbuf.seek(0)
+    resp = client.post(
+        "/api/cases/import-zip",
+        files={"file": ("bundle.zip", zbuf.getvalue(), "application/zip")},
+        data={"profile_id": "ewaste_cpcb_in"},
+    )
+    assert resp.status_code == 200
+    cid = resp.json()["case_id"]
+    assert "sub/S1.json" in resp.json()["skipped_files"]
+    stored_case = next(c["case"] for c in client.get("/api/cases?limit=20").json() if c["case"]["id"] == cid)
+    assert stored_case["origin"] == "user"
+    assert stored_case["demo_key"] is None
+    assert stored_case["profile_id"] == "ewaste_cpcb_in"
+
+    # 5. Override rejects NaN/Inf and signs id + created_at; GET reports signature_valid=True
+    bad_nan = client.post(
+        f"/api/cases/{cid}/evidence/S1/override",
+        content=json.dumps({"check_id": "slip_math", "auditor_name": "Auditor", "observed": {"gross_kg": float("nan")}, "rationale": "test"}),
+        headers={"Content-Type": "application/json"},
+    )
+    assert bad_nan.status_code == 400
+    ok_ovr = client.post(
+        f"/api/cases/{cid}/evidence/S1/override",
+        json={
+            "check_id": "slip_math",
+            "auditor_name": "Priya Nair",
+            "observed": {"gross_kg": 1000.0, "tare_kg": 400.0, "net_kg": 600.0, "legible": True, "confidence": 1.0},
+            "rationale": "Verified on paper ticket.",
+        },
+    )
+    assert ok_ovr.status_code == 200
+    history = client.get(f"/api/cases/{cid}/overrides").json()
+    assert len(history) == 1
+    assert history[0]["signature_valid"] is True
+
+    # 6. verify_bundle(.json) honors trusted_pubkey_pem
+    from shadowproof.core.engine import verify_bundle
+    from shadowproof.crypto.signing import Ed25519Signer
+
+    rep = ok_ovr.json()
+    rep_path = tmp_path / "rep.json"
+    rep_path.write_text(json.dumps(rep), encoding="utf-8")
+    _, wrong_pub, _ = Ed25519Signer.generate_keypair_files(tmp_path, name="wrong")
+    bad_ver = verify_bundle(rep_path, trusted_pubkey_pem=wrong_pub)
+    assert bad_ver["ok"] is False
+    assert bad_ver["signature_valid"] is False
+
+    # 7. Auth session cookie flow
+    monkeypatch.setenv("SHADOWPROOF_API_KEY", "test-secret-123")
+    assert client.get("/api/cases").status_code == 401
+    assert client.post("/api/auth/session", json={"api_key": "wrong"}).status_code == 401
+    login = client.post("/api/auth/session", json={"api_key": "test-secret-123"})
+    assert login.status_code == 200
+    assert "httponly" in login.headers.get("set-cookie", "").lower()
+    assert "samesite=strict" in login.headers.get("set-cookie", "").lower()
+    assert client.get("/api/cases").status_code == 200
+    client.delete("/api/auth/session")
+    assert client.get("/api/cases").status_code == 401
