@@ -7,8 +7,12 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 import qrcode
 
-from shadowproof.api.state import store
-from shadowproof.report.verify import render_verify_html, verify_report_integrity
+from shadowproof.api.state import get_operator_signer, store
+from shadowproof.report.verify import (
+    render_verify_html,
+    verify_report_integrity,
+    verify_report_signature,
+)
 
 router = APIRouter()
 
@@ -26,7 +30,7 @@ async def verify_report(
     report_hash: str,
     json: int = Query(0, alias="json"),
 ):
-    """Verify cryptographic integrity of a stored case report."""
+    """Verify cryptographic SHA-256 hash and Ed25519 signature of a stored case report."""
     _validate_report_hash(report_hash)
     stored_report = store.get_report_by_hash(report_hash)
 
@@ -37,14 +41,18 @@ async def verify_report(
         return HTMLResponse(content=html_content, status_code=404)
 
     is_match, status = verify_report_integrity(stored_report, report_hash)
+    _, pub_pem = get_operator_signer()
+    sig_valid = verify_report_signature(stored_report, pub_pem) if is_match else False
+    overall_ok = is_match and (sig_valid is not False)
     redact_gps = os.environ.get("PUBLIC_REDACT_GPS", "false").lower() in ("1", "true", "yes")
 
     if json == 1:
         return JSONResponse(
             content={
-                "ok": is_match,
+                "ok": overall_ok,
                 "match": is_match,
-                "status": status,
+                "signature_valid": sig_valid,
+                "status": status if sig_valid is not False else "SIGNATURE_INVALID",
                 "report_hash": report_hash,
                 "case_id": stored_report.get("case", {}).get("id"),
                 "band": stored_report.get("band_label"),
@@ -55,7 +63,9 @@ async def verify_report(
             }
         )
 
-    html_content = render_verify_html(report_hash, stored_report, status, redact_gps=redact_gps)
+    html_content = render_verify_html(
+        report_hash, stored_report, status, redact_gps=redact_gps, signature_valid=sig_valid
+    )
     return HTMLResponse(content=html_content, status_code=200)
 
 

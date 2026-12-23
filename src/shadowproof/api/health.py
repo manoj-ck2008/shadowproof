@@ -3,11 +3,13 @@
 import os
 from fastapi import APIRouter, Response
 
+from shadowproof import __version__
 from shadowproof.api.state import get_operator_signer
 from shadowproof.core.config import load_thresholds, load_weights
 from shadowproof.core.paths import get_root_dir
 from shadowproof.core.profiles import list_profiles
 from shadowproof.observers.cache import DiskAICache
+from shadowproof.observers.ollama import is_allowed_offline_endpoint
 from shadowproof.observers.prompts import PROMPT_VERSION
 
 router = APIRouter()
@@ -21,23 +23,30 @@ async def health_check():
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     offline_mode = os.environ.get("OFFLINE_MODE", "false").lower() in ("1", "true", "yes")
     provider = os.environ.get("SHADOWPROOF_AI_PROVIDER", "auto").strip().lower()
-    model = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
     if provider == "ollama":
         model = os.environ.get("OLLAMA_MODEL", "qwen2.5vl:7b")
+        local_url = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
     elif provider in ("openai", "openai_compat", "vllm"):
         model = os.environ.get("OPENAI_MODEL", "Qwen/Qwen2.5-VL-7B-Instruct")
+        local_url = os.environ.get("OPENAI_BASE_URL", "http://127.0.0.1:8080/v1")
+    elif provider == "heuristic":
+        model = "hsv-heuristic"
+        local_url = ""
+    else:
+        model = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
+        local_url = ""
     fallback_model = os.environ.get("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
 
     cache = DiskAICache()
     cache_entries = cache.count_entries()
 
-    demo_dirs = [root_dir / "demo_data" / "caseA", root_dir / "demo_data" / "caseB"]
+    demo_dirs = [root_dir / "demo_data" / k for k in ("caseA", "caseB", "caseC", "caseD")]
     cache_complete, missing_cache = cache.verify_demo_completeness(demo_dirs, prompt_version=PROMPT_VERSION)
 
-    if offline_mode:
-        ai_state = "offline"
-    elif provider in ("ollama", "openai", "openai_compat", "vllm"):
+    if provider in ("ollama", "openai", "openai_compat", "vllm") and (not offline_mode or is_allowed_offline_endpoint(local_url)):
         ai_state = "ready"
+    elif offline_mode or provider == "heuristic":
+        ai_state = "offline"
     elif not api_key:
         ai_state = "no_key"
     else:
@@ -73,7 +82,7 @@ async def get_config():
         for p in list_profiles()
     ]
     return {
-        "version": "2.0.0",
+        "version": __version__,
         "screening_note": thresholds.screening_note,
         "weights_note": weights_cfg.get("note", "Review priority score. A triage ordering aid, not a probability."),
         "weights": weights_cfg.get("weights", {}),

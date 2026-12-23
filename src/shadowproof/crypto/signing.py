@@ -96,6 +96,14 @@ class Ed25519Signer:
             value_b64=base64.b64encode(sig_bytes).decode("ascii"),
         )
 
+    def sign_payload(self, payload: dict) -> tuple[str, str]:
+        """Sign an arbitrary JSON-canonical dictionary (RFC 8785) for auditor override records."""
+        import rfc8785
+
+        digest = hashlib.sha256(rfc8785.dumps(payload)).digest()
+        sig_bytes = self._private_key.sign(digest)
+        return base64.b64encode(sig_bytes).decode("ascii"), self.key_fingerprint()
+
     @staticmethod
     def verify_hash_signature(report_hash_hex: str, signature_b64: str, pubkey_pem: bytes) -> bool:
         try:

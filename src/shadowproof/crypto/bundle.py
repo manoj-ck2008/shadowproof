@@ -4,14 +4,17 @@ from datetime import datetime, timezone
 import hashlib
 import io
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 import zipfile
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from shadowproof.crypto.canonical import compute_canonical_hash
 from shadowproof.crypto.signing import Ed25519Signer
+
+MAX_SPBUNDLE_FILES = 250
+MAX_SPBUNDLE_UNCOMPRESSED_BYTES = 150 * 1024 * 1024
 
 
 class BundleVerificationResult(BaseModel):
@@ -23,7 +26,14 @@ class BundleVerificationResult(BaseModel):
     report_hash: str
     case_id: str | None = None
     key_fingerprint: str | None = None
-    errors: list[str] = []
+    errors: list[str] = Field(default_factory=list)
+
+
+def _is_safe_archive_path(name: str) -> bool:
+    if not name or "\\" in name or (len(name) > 1 and name[1] == ":"):
+        return False
+    p = PurePosixPath(name)
+    return not p.is_absolute() and ".." not in p.parts
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -107,8 +117,29 @@ def verify_spbundle(
             errors=[f"Bundle not found: {bundle_path}"],
         )
 
-    with zipfile.ZipFile(bundle_path, "r") as zf:
-        names = set(zf.namelist())
+    try:
+        zf = zipfile.ZipFile(bundle_path, "r")
+    except (zipfile.BadZipFile, OSError) as exc:
+        return BundleVerificationResult(
+            ok=False,
+            hash_match=False,
+            manifest_match=False,
+            report_hash="",
+            errors=[f"Invalid ZIP bundle: {exc}"],
+        )
+
+    with zf:
+        infos = [i for i in zf.infolist() if not i.is_dir()]
+        if len(infos) > MAX_SPBUNDLE_FILES:
+            return BundleVerificationResult(
+                ok=False,
+                hash_match=False,
+                manifest_match=False,
+                report_hash="",
+                errors=[f"Bundle exceeds maximum entry count ({MAX_SPBUNDLE_FILES})"],
+            )
+
+        names = {i.filename for i in infos}
         if "manifest.json" not in names or "report.json" not in names:
             return BundleVerificationResult(
                 ok=False,
@@ -118,10 +149,44 @@ def verify_spbundle(
                 errors=["Missing manifest.json or report.json in bundle"],
             )
 
-        manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
+        for fname in names:
+            if not _is_safe_archive_path(fname):
+                return BundleVerificationResult(
+                    ok=False,
+                    hash_match=False,
+                    manifest_match=False,
+                    report_hash="",
+                    errors=[f"Unsafe archive entry path: {fname}"],
+                )
+
+        def _read_bounded(name: str, running_total: list[int]) -> bytes:
+            data = zf.read(name)
+            running_total[0] += len(data)
+            if running_total[0] > MAX_SPBUNDLE_UNCOMPRESSED_BYTES:
+                raise ValueError("Bundle exceeds 150 MB uncompressed payload limit")
+            return data
+
+        total_read = [0]
+        try:
+            manifest = json.loads(_read_bounded("manifest.json", total_read).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError) as exc:
+            return BundleVerificationResult(
+                ok=False,
+                hash_match=False,
+                manifest_match=False,
+                report_hash="",
+                errors=[f"Invalid manifest.json: {exc}"],
+            )
+
+        manifest_files: dict[str, str] = manifest.get("files", {}) or {}
         manifest_match = True
-        for fname, expected_sha in manifest.get("files", {}).items():
-            if ".." in fname or fname.startswith("/"):
+        unmanifested = sorted(names - set(manifest_files.keys()) - {"manifest.json"})
+        if unmanifested:
+            manifest_match = False
+            errors.append(f"Unmanifested extra entries in archive: {', '.join(unmanifested)}")
+
+        for fname, expected_sha in manifest_files.items():
+            if not _is_safe_archive_path(fname):
                 manifest_match = False
                 errors.append(f"Unsafe archive entry path: {fname}")
                 continue
@@ -129,17 +194,35 @@ def verify_spbundle(
                 manifest_match = False
                 errors.append(f"Missing archived file: {fname}")
                 continue
-            actual_sha = _sha256_bytes(zf.read(fname))
+            try:
+                actual_sha = _sha256_bytes(_read_bounded(fname, total_read))
+            except ValueError as exc:
+                return BundleVerificationResult(
+                    ok=False,
+                    hash_match=False,
+                    manifest_match=False,
+                    report_hash="",
+                    errors=[str(exc)],
+                )
             if actual_sha != expected_sha:
                 manifest_match = False
                 errors.append(f"Digest mismatch for {fname}")
 
-        report_dict = json.loads(zf.read("report.json").decode("utf-8"))
-        claimed_hash = str(report_dict.get("report_hash", ""))
-        recomputed_hash = compute_canonical_hash(report_dict)
-        hash_match = bool(claimed_hash) and (recomputed_hash == claimed_hash)
-        if not hash_match:
-            errors.append(f"Canonical report hash mismatch (expected {claimed_hash}, got {recomputed_hash})")
+        try:
+            report_dict = json.loads(zf.read("report.json").decode("utf-8"))
+            claimed_hash = str(report_dict.get("report_hash", ""))
+            recomputed_hash = compute_canonical_hash(report_dict)
+            hash_match = bool(claimed_hash) and (recomputed_hash == claimed_hash)
+            if not hash_match:
+                errors.append(f"Canonical report hash mismatch (expected {claimed_hash}, got {recomputed_hash})")
+        except (ValueError, UnicodeDecodeError) as exc:
+            return BundleVerificationResult(
+                ok=False,
+                hash_match=False,
+                manifest_match=manifest_match,
+                report_hash="",
+                errors=[f"Invalid report.json: {exc}"],
+            )
 
         sig_valid: bool | None = None
         key_fp: str | None = None
@@ -154,22 +237,28 @@ def verify_spbundle(
             pub_bytes = zf.read("public_key.pem")
 
         sig_env = report_dict.get("signature")
-        sig_b64: str | None = None
-        if "report.sig" in names:
-            sig_b64 = zf.read("report.sig").decode("ascii").strip()
-        elif isinstance(sig_env, dict):
-            sig_b64 = sig_env.get("value_b64")
+        env_sig_b64 = sig_env.get("value_b64") if isinstance(sig_env, dict) else None
+        file_sig_b64 = zf.read("report.sig").decode("ascii").strip() if "report.sig" in names else None
 
-        if sig_b64 is not None:
+        if file_sig_b64 is not None and env_sig_b64 is not None and file_sig_b64 != env_sig_b64:
+            sig_valid = False
+            errors.append("Signature mismatch between report.sig and report.json envelope")
+        sig_b64: str | None = file_sig_b64 or env_sig_b64
+
+        if sig_valid is not False and sig_b64 is not None:
             if pub_bytes is None:
                 sig_valid = False
                 errors.append("Signature present but no public key available for verification")
             else:
-                key_fp = Ed25519Signer.fingerprint_from_pem(pub_bytes)
-                sig_valid = Ed25519Signer.verify_hash_signature(claimed_hash, sig_b64, pub_bytes)
-                if not sig_valid:
+                try:
+                    key_fp = Ed25519Signer.fingerprint_from_pem(pub_bytes)
+                    sig_valid = Ed25519Signer.verify_hash_signature(claimed_hash, sig_b64, pub_bytes)
+                except (ValueError, TypeError) as exc:
+                    sig_valid = False
+                    errors.append(f"Invalid public key or signature format: {exc}")
+                if not sig_valid and not any("signature" in e.lower() for e in errors):
                     errors.append("Ed25519 signature verification failed")
-        elif pinned:
+        elif pinned and sig_b64 is None:
             sig_valid = False
             errors.append("Trusted public key provided, but bundle contains no signature")
 

@@ -1,6 +1,7 @@
 """FastAPI main application entrypoint with structlog, security headers, and optional bearer auth."""
 
 from contextlib import asynccontextmanager
+import hmac
 import os
 import time
 import uuid
@@ -11,10 +12,14 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 import structlog
 
+from shadowproof import __version__
 from shadowproof.api import cases, demo, health, inspect as inspect_api, verify
-from shadowproof.core.paths import get_root_dir
+from shadowproof.core.config import load_dotenv_safe
+from shadowproof.core.paths import get_package_dir, get_root_dir
 from shadowproof.observers.cache import DiskAICache
 from shadowproof.observers.prompts import PROMPT_VERSION
+
+load_dotenv_safe()
 
 structlog.configure(
     processors=[
@@ -26,14 +31,15 @@ structlog.configure(
 logger = structlog.get_logger("shadowproof")
 
 ROOT_DIR = get_root_dir()
-FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
+_PKG_DIST = get_package_dir() / "frontend_dist"
+FRONTEND_DIST = _PKG_DIST if _PKG_DIST.exists() else (ROOT_DIR / "frontend" / "dist")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Verify demo cache presence on startup."""
     cache = DiskAICache()
-    demo_dirs = [ROOT_DIR / "demo_data" / "caseA", ROOT_DIR / "demo_data" / "caseB"]
+    demo_dirs = [ROOT_DIR / "demo_data" / k for k in ("caseA", "caseB", "caseC", "caseD")]
     complete, missing = cache.verify_demo_completeness(demo_dirs, prompt_version=PROMPT_VERSION)
     if not complete:
         logger.warning(
@@ -49,7 +55,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="SHADOWPROOF API",
     description="Forensic pre-audit engine for environmental and EPR claims.",
-    version="2.0.0",
+    version=__version__,
     lifespan=lifespan,
 )
 
@@ -70,9 +76,19 @@ app.add_middleware(
 async def request_context_and_security_middleware(request: Request, call_next):
     req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
     expected_token = os.environ.get("SHADOWPROOF_API_KEY", "").strip()
-    if expected_token and request.url.path.startswith("/api/") and request.url.path not in ("/api/health", "/api/config"):
+    public_verify = os.environ.get("SHADOWPROOF_PUBLIC_VERIFY", "false").lower() in ("1", "true", "yes")
+    path = request.url.path
+    needs_auth = (
+        bool(expected_token)
+        and (
+            (path.startswith("/api/") and path not in ("/api/health", "/api/config"))
+            or (path.startswith("/verify/") and not public_verify)
+        )
+    )
+    if needs_auth:
         auth_hdr = request.headers.get("Authorization", "")
-        if auth_hdr != f"Bearer {expected_token}":
+        expected_hdr = f"Bearer {expected_token}"
+        if not hmac.compare_digest(auth_hdr, expected_hdr):
             return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
 
     t0 = time.perf_counter()
@@ -82,7 +98,8 @@ async def request_context_and_security_middleware(request: Request, call_next):
     response.headers["X-Request-ID"] = req_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
-    if request.url.path in ("/docs", "/docs/oauth2-redirect", "/redoc"):
+    response.headers["Referrer-Policy"] = "same-origin"
+    if path in ("/docs", "/docs/oauth2-redirect", "/redoc"):
         response.headers["Content-Security-Policy"] = (
             "default-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob: https://fastapi.tiangolo.com; "
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
@@ -91,7 +108,7 @@ async def request_context_and_security_middleware(request: Request, call_next):
     else:
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
-            "script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self'"
+            "script-src 'self'; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'self'"
         )
     logger.info(
         "http_request",

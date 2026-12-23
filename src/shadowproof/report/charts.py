@@ -1,5 +1,6 @@
 """Pure-ReportLab vector charts for Publication PDF v2 dossiers."""
 
+import math
 from typing import Any
 
 from reportlab.graphics.shapes import Circle, Drawing, Line, PolyLine, Rect, String
@@ -7,10 +8,15 @@ from reportlab.lib import colors
 
 
 def build_solar_curve_drawing(sun_res: dict[str, Any], width: float = 520, height: float = 130) -> Drawing | None:
-    """Render a vector diurnal solar elevation chart with twilight band and capture point."""
+    """Render a vector diurnal solar elevation chart with full 24h fallback for night captures."""
     data = sun_res.get("data") or {}
     curve = data.get("sun_curve") or []
-    visible = [pt for pt in curve if isinstance(pt, (list, tuple)) and len(pt) >= 2 and 240 <= pt[0] <= 1260]
+    cap_min = float(data.get("capture_minutes", 720))
+    use_full_day = cap_min < 240.0 or cap_min > 1260.0
+    min_m, max_m = (0.0, 1440.0) if use_full_day else (240.0, 1260.0)
+    visible = [
+        pt for pt in curve if isinstance(pt, (list, tuple)) and len(pt) >= 2 and min_m <= pt[0] <= max_m
+    ]
     if not visible:
         return None
 
@@ -20,12 +26,13 @@ def build_solar_curve_drawing(sun_res: dict[str, Any], width: float = 520, heigh
     ih = height - pad_t - pad_b
 
     def x_px(mins: float) -> float:
-        m = max(240.0, min(1260.0, float(mins)))
-        return pad_l + ((m - 240.0) / 1020.0) * iw
+        m = max(min_m, min(max_m, float(mins)))
+        return pad_l + ((m - min_m) / (max_m - min_m)) * iw
 
     def y_px(elev: float) -> float:
-        e = max(-25.0, min(90.0, float(elev)))
-        return pad_t + ((e - (-25.0)) / 115.0) * ih
+        e = max(-60.0 if use_full_day else -25.0, min(90.0, float(elev)))
+        lo = -60.0 if use_full_day else -25.0
+        return pad_t + ((e - lo) / (90.0 - lo)) * ih
 
     d.add(Rect(pad_l, pad_t, iw, ih, fillColor=colors.HexColor("#f8fafc"), strokeColor=colors.HexColor("#cbd5e1"), strokeWidth=0.6))
 
@@ -35,10 +42,12 @@ def build_solar_curve_drawing(sun_res: dict[str, Any], width: float = 520, heigh
     d.add(Rect(pad_l, y_tw, iw, max(0.0, y0 - y_tw), fillColor=colors.HexColor("#fef3c7"), strokeWidth=0))
     d.add(Line(pad_l, y0, width - pad_r, y0, strokeColor=colors.HexColor("#94a3b8"), strokeWidth=0.6, strokeDashArray=[3, 2]))
 
-    for tick_m in (360, 540, 720, 900, 1080, 1200):
+    ticks = (0, 240, 480, 720, 960, 1200, 1440) if use_full_day else (360, 540, 720, 900, 1080, 1200)
+    for tick_m in ticks:
         tx = x_px(tick_m)
         d.add(Line(tx, pad_t, tx, pad_t + ih, strokeColor=colors.HexColor("#e2e8f0"), strokeWidth=0.5))
-        d.add(String(tx - 10, 6, f"{tick_m // 60:02d}:00", fontName="Helvetica", fontSize=6.5, fillColor=colors.HexColor("#64748b")))
+        lbl_h = 24 if tick_m == 1440 else tick_m // 60
+        d.add(String(tx - 10, 6, f"{lbl_h:02d}:00", fontName="Helvetica", fontSize=6.5, fillColor=colors.HexColor("#64748b")))
 
     d.add(String(6, y0 - 2, "0 deg", fontName="Helvetica", fontSize=6.5, fillColor=colors.HexColor("#64748b")))
     d.add(String(6, y_px(45.0) - 2, "45 deg", fontName="Helvetica", fontSize=6.5, fillColor=colors.HexColor("#64748b")))
@@ -48,7 +57,6 @@ def build_solar_curve_drawing(sun_res: dict[str, Any], width: float = 520, heigh
         flat_pts.extend([x_px(pt[0]), y_px(pt[1])])
     d.add(PolyLine(flat_pts, strokeColor=colors.HexColor("#d97706"), strokeWidth=1.8))
 
-    cap_min = float(data.get("capture_minutes", 720))
     cap_elev = float(data.get("capture_elev", 0.0))
     cx = x_px(cap_min)
     cy = y_px(cap_elev)
@@ -69,8 +77,10 @@ def build_geo_radar_drawing(
     geo_res: dict[str, Any],
     width: float = 520,
     height: float = 140,
+    plant_pass_m: float = 150.0,
+    plant_warn_m: float = 500.0,
 ) -> Drawing | None:
-    """Render an offline vector coordinate diagram linking plant pin and geotagged photos."""
+    """Render an offline cosine-corrected vector coordinate diagram linking plant pin and geotagged photos."""
     data = geo_res.get("data") or {}
     points = data.get("points") or []
     legs = data.get("legs") or []
@@ -79,19 +89,20 @@ def build_geo_radar_drawing(
     if plant_lat is None or plant_lon is None or not points:
         return None
 
+    cos_lat = max(0.15, math.cos(math.radians(float(plant_lat))))
     all_lats = [float(plant_lat)] + [float(p["lat"]) for p in points]
     all_lons = [float(plant_lon)] + [float(p["lon"]) for p in points]
     min_lat, max_lat = min(all_lats), max(all_lats)
     min_lon, max_lon = min(all_lons), max(all_lons)
     lat_span = max(0.005, max_lat - min_lat)
-    lon_span = max(0.005, max_lon - min_lon)
+    lon_span = max(0.005, (max_lon - min_lon) * cos_lat)
 
     pad = 24.0
     iw = width - pad * 2
     ih = height - pad * 2
 
     def project(lat: float, lon: float) -> tuple[float, float]:
-        x = pad + ((lon - min_lon) / lon_span) * iw
+        x = pad + (((lon - min_lon) * cos_lat) / lon_span) * iw
         y = pad + ((lat - min_lat) / lat_span) * ih
         return x, y
 
@@ -107,10 +118,17 @@ def build_geo_radar_drawing(
         b = pt_coords.get(str(leg.get("to", "")))
         if not a or not b:
             continue
-        col = colors.HexColor("#dc2626") if leg.get("status") == "fail" else colors.HexColor("#16a34a")
+        st = leg.get("status")
+        if st == "fail":
+            col = colors.HexColor("#dc2626")
+        elif st == "warn":
+            col = colors.HexColor("#d97706")
+        else:
+            col = colors.HexColor("#16a34a")
         d.add(Line(a[0], a[1], b[0], b[1], strokeColor=col, strokeWidth=1.4, strokeDashArray=[3, 2]))
         mx, my = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
-        d.add(String(mx - 24, my + 4, f"{leg.get('km', 0)} km ({leg.get('kmh', 0)} km/h)", fontName="Helvetica", fontSize=6.5, fillColor=col))
+        spd = leg.get("road_kmh", leg.get("kmh", 0))
+        d.add(String(mx - 24, my + 4, f"{leg.get('km', 0)} km ({spd} km/h)", fontName="Helvetica", fontSize=6.5, fillColor=col))
 
     px, py = project(float(plant_lat), float(plant_lon))
     d.add(Rect(px - 4, py - 4, 8, 8, fillColor=colors.HexColor("#2563eb"), strokeColor=colors.white, strokeWidth=0.8))
@@ -119,8 +137,14 @@ def build_geo_radar_drawing(
     for p in points:
         eid = str(p.get("evidence_id", ""))
         ex, ey = pt_coords[eid]
-        far = (p.get("distance_m") or 0) > 2000
-        col = colors.HexColor("#dc2626") if far else colors.HexColor("#16a34a")
+        dist_m = float(p.get("distance_m") or 0.0)
+        inside = bool(p.get("inside_polygon"))
+        if not inside and dist_m > plant_warn_m:
+            col = colors.HexColor("#dc2626")
+        elif not inside and dist_m > plant_pass_m:
+            col = colors.HexColor("#d97706")
+        else:
+            col = colors.HexColor("#16a34a")
         d.add(Circle(ex, ey, 4.0, fillColor=col, strokeColor=colors.white, strokeWidth=0.8))
         place = p.get("nearest_place")
         lbl = f"{eid} ({place})" if place else eid

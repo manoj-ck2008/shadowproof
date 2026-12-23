@@ -12,10 +12,13 @@ from pydantic import BaseModel
 
 from shadowproof.api.state import get_operator_signer, store
 from shadowproof.checks.shadow_caliper import evaluate_shadow_caliper
+from shadowproof.core.models import SlipFields
 from shadowproof.core.pipeline import analyze_case
 from shadowproof.observers.factory import ObserverChainFactory
+from shadowproof.observers.schemas import SceneAnalysis
 
 router = APIRouter()
+Image.MAX_IMAGE_PIXELS = 50_000_000
 
 
 @lru_cache(maxsize=64)
@@ -77,9 +80,18 @@ class OverrideRequest(BaseModel):
     rationale: str
 
 
+@router.get("/cases/{case_id}/overrides")
+async def list_auditor_overrides(case_id: str):
+    """Return signed auditor override history for a case."""
+    case = store.get_case(case_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    return store.get_overrides(case_id)
+
+
 @router.post("/cases/{case_id}/evidence/{evidence_id}/override")
 async def submit_auditor_override(case_id: str, evidence_id: str, req: OverrideRequest):
-    """Persist an auditor observation override and re-evaluate + re-hash the case report."""
+    """Validate, cryptographically sign, persist an auditor override, and re-evaluate the case."""
     case = store.get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
@@ -87,20 +99,38 @@ async def submit_auditor_override(case_id: str, evidence_id: str, req: OverrideR
     if not any(e.id == evidence_id for e in ev_list):
         raise HTTPException(status_code=404, detail="Evidence item not found")
 
-    store.save_override(
-        {
-            "case_id": case_id,
-            "evidence_id": evidence_id,
-            "check_id": req.check_id,
-            "auditor_name": req.auditor_name,
-            "auditor_id": req.auditor_id,
-            "observed": req.observed,
-            "rationale": req.rationale,
-        }
-    )
+    if req.check_id not in ("sun_scene", "slip_math"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported override check_id '{req.check_id}'. Must be 'sun_scene' or 'slip_math'.",
+        )
+    if not req.auditor_name.strip() or not req.rationale.strip():
+        raise HTTPException(status_code=400, detail="auditor_name and rationale must not be empty")
+
+    try:
+        if req.check_id == "sun_scene":
+            validated_obs = SceneAnalysis.model_validate(req.observed).model_dump()
+        else:
+            validated_obs = SlipFields.model_validate(req.observed).model_dump()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid observed payload for {req.check_id}: {exc}")
+
+    signer, _ = get_operator_signer()
+    record_payload = {
+        "case_id": case_id,
+        "evidence_id": evidence_id,
+        "check_id": req.check_id,
+        "auditor_name": req.auditor_name.strip(),
+        "auditor_id": req.auditor_id.strip() if req.auditor_id else None,
+        "observed": validated_obs,
+        "rationale": req.rationale.strip(),
+    }
+    sig_b64, key_fp = signer.sign_payload(record_payload)
+    record_payload["signature_b64"] = sig_b64
+    record_payload["key_fingerprint"] = key_fp
+    store.save_override(record_payload)
 
     observer = ObserverChainFactory.from_env(store=store)
-    signer, _ = get_operator_signer()
     async with store.get_lock(case_id):
         updated_report = await analyze_case(case_id, store, observer, signer=signer)
     return updated_report.model_dump(mode="json")
@@ -118,6 +148,11 @@ class CaliperRequest(BaseModel):
 @router.post("/tools/shadow-caliper")
 async def run_shadow_caliper(req: CaliperRequest):
     """Evaluate perspective-honest 3-point shadow caliper geometry."""
+    for pt in req.sun_curve:
+        if not isinstance(pt, list) or len(pt) < 2:
+            raise HTTPException(status_code=400, detail="Each sun_curve point must contain at least [minute, elevation_deg]")
+    if not (1.0 <= req.uncertainty_deg <= 45.0):
+        raise HTTPException(status_code=400, detail="uncertainty_deg must be between 1.0 and 45.0")
     return evaluate_shadow_caliper(
         base_xy=req.base_xy,
         top_xy=req.top_xy,
