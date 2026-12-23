@@ -48,7 +48,7 @@ export const CasePickerScreen: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    fetchDemoCases()
+    fetchDemoCases(true)
       .then(setDemoCases)
       .catch((err) => setErrorMsg(err.message));
   }, []);
@@ -180,7 +180,9 @@ export const CasePickerScreen: React.FC = () => {
           1. Reference Calibration Bundles (Zero-Key Offline Ready)
         </div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {demoCases.map((c) => (
+          {demoCases.map((c) => {
+            const isFixture = (c as any).group === 'fixture' || c.key === 'caseC' || c.key === 'caseD';
+            return (
             <div key={c.key} className="card flex flex-col justify-between p-5">
               <div>
                 <div className="flex items-start justify-between gap-2">
@@ -188,9 +190,19 @@ export const CasePickerScreen: React.FC = () => {
                     {c.name}
                   </h2>
                   <span
-                    className={`badge ${c.key === 'caseA' ? 'badge-fail' : 'badge-pass'}`}
+                    className={`badge ${
+                      c.key === 'caseA'
+                        ? 'badge-fail'
+                        : isFixture
+                        ? 'badge-warn'
+                        : 'badge-pass'
+                    }`}
                   >
-                    {c.key === 'caseA' ? 'Anomalies Expected' : 'Consistent Bundle'}
+                    {c.key === 'caseA'
+                      ? 'Anomalies Expected'
+                      : isFixture
+                      ? 'Calibration Fixture'
+                      : 'Consistent Bundle'}
                   </span>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
@@ -229,7 +241,8 @@ export const CasePickerScreen: React.FC = () => {
                 )}
               </button>
             </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 

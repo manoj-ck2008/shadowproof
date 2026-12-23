@@ -32,7 +32,7 @@ export const EvidenceTimeline: React.FC<EvidenceTimelineProps> = ({
     <section aria-label="Evidence timeline strip" className="card p-3.5">
       <div className="mb-2.5 flex items-center justify-between">
         <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-          Evidence Strip ({evidence.length} items — click any item to open Forensic Inspector)
+          Evidence Strip ({evidence.length} items, click any item to open Forensic Inspector)
         </div>
       </div>
 

@@ -1,0 +1,16 @@
+{
+  "name": "SHADOWPROOF Field Capture",
+  "short_name": "SHADOWPROOF",
+  "description": "Offline-first physical and documentary evidence screening workstation.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090D16",
+  "theme_color": "#2563EB",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%23090D16'/><circle cx='32' cy='32' r='11' fill='none' stroke='%2360A5FA' stroke-width='4'/><path d='M32 10v6M32 48v6M10 32h6M48 32h6' stroke='%2360A5FA' stroke-width='4' stroke-linecap='round'/></svg>",
+      "sizes": "64x64",
+      "type": "image/svg+xml"
+    }
+  ]
+}

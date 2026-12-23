@@ -19,7 +19,7 @@ const ISO_WALL_RE =
 function offsetToLabel(offset: string): string {
   if (!offset || offset === 'Z') return offset === 'Z' ? 'UTC' : '';
   if (offset === '+05:30') return 'IST (+05:30)';
-  return offset;
+  return `UTC${offset}`;
 }
 
 export function parseEvidenceWallClock(

@@ -49,11 +49,13 @@
 }
 
 /* Shared semantic component classes */
+.card,
 .sp-card {
   background-color: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .sp-inset {
@@ -103,8 +105,34 @@
   padding: 3px 9px;
   border-radius: var(--radius-sm);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   font-family: var(--font-mono);
+  border: 1px solid transparent;
+  line-height: 1.25;
+}
+
+.badge-fail {
+  background-color: var(--status-fail-bg);
+  border-color: var(--status-fail-border);
+  color: var(--status-fail);
+}
+
+.badge-warn {
+  background-color: var(--status-warn-bg);
+  border-color: var(--status-warn-border);
+  color: var(--status-warn);
+}
+
+.badge-pass {
+  background-color: var(--status-pass-bg);
+  border-color: var(--status-pass-border);
+  color: var(--status-pass);
+}
+
+.badge-info {
+  background-color: var(--status-info-bg);
+  border-color: var(--status-info-border);
+  color: var(--status-info);
 }
 
 .badge-source {
@@ -113,6 +141,8 @@
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
   background-color: var(--bg-card-subtle);
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
 }
 
 .status-pill {

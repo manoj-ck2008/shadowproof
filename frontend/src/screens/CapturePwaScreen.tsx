@@ -45,6 +45,7 @@ export const CapturePwaScreen: React.FC = () => {
   const [recycler, setRecycler] = useState('Field Site Inspection');
   const [manifest, setManifest] = useState<Record<string, any> | null>(null);
   const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const sampleLocation = () => {
     if (!navigator.geolocation) {
@@ -93,27 +94,30 @@ export const CapturePwaScreen: React.FC = () => {
     a.href = url;
     a.download = `capture_${Date.now()}.shadowproof-claim.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const submitCaptureToAudit = async () => {
     if (!photo) return;
     setBusy(true);
+    setErrorMsg(null);
     try {
       const created = await createCase({
         name: `Field Capture (${photo.name})`,
         recycler,
-        plant_lat: coords?.lat ?? 22.7196,
-        plant_lon: coords?.lon ?? 75.8577,
-        capacity_t_per_month: 100,
-        claimed_monthly_t: 40,
-        claimed_bundle_t: 10,
+        plant_lat: coords?.lat ?? 0,
+        plant_lon: coords?.lon ?? 0,
+        capacity_t_per_month: 0,
+        claimed_monthly_t: 0,
+        claimed_bundle_t: 0,
         period: new Date().toISOString().slice(0, 7),
         profile_id: 'generic_field_audit',
       });
       await uploadEvidence(created.id, [photo], ['photo'], ['yard']);
       await loadQueue();
       startAnalysis(created.id);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to submit capture to audit pipeline');
     } finally {
       setBusy(false);
     }
@@ -175,6 +179,19 @@ export const CapturePwaScreen: React.FC = () => {
             className="hidden"
           />
         </label>
+
+        {errorMsg && (
+          <div
+            className="rounded-lg border px-3 py-2 text-xs"
+            style={{
+              backgroundColor: 'var(--status-fail-bg)',
+              borderColor: 'var(--status-fail-border)',
+              color: 'var(--status-fail)',
+            }}
+          >
+            {errorMsg}
+          </div>
+        )}
 
         {manifest && (
           <div className="space-y-3 rounded-lg border p-4" style={{ borderColor: 'var(--status-pass-border)', backgroundColor: 'var(--bg-inset)' }}>

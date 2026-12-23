@@ -110,14 +110,14 @@ export const ResultsScreen: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2">
                 <span className={bandClass(report.band)}>{report.band_label}</span>
                 <span className="badge badge-info font-mono">
-                  {report.material_inconsistencies} material incompatibilities · {report.warnings} warnings
+                  {report.material_inconsistencies} material inconsistencies · {report.warnings} warnings
                 </span>
                 <span className="badge badge-source font-mono">
                   {report.elapsed_ms} ms · AI: {report.ai_status}
                 </span>
               </div>
               <h1 className="mt-2 text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-                {activeCase.name} — {activeCase.recycler}
+                {activeCase.name} ({activeCase.recycler})
               </h1>
               <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
                 <span>Digest ({report.canon_version || 'v1'}): {report.report_hash.slice(0, 16)}…</span>
@@ -170,7 +170,7 @@ export const ResultsScreen: React.FC = () => {
             <section key={pillar.key} className="space-y-3">
               <div className="flex items-center justify-between border-b pb-1.5" style={{ borderColor: 'var(--border-subtle)' }}>
                 <h2 className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
-                  Pillar {pillar.number}: {pillar.label} —{' '}
+                  Pillar {pillar.number}: {pillar.label}:{' '}
                   <span className="font-normal" style={{ color: 'var(--text-muted)' }}>
                     {pillar.question}
                   </span>
@@ -196,6 +196,9 @@ export const ResultsScreen: React.FC = () => {
                     plantLat={activeCase?.plant_lat || 0}
                     plantLon={activeCase?.plant_lon || 0}
                     offlineMode={health?.offline_mode ?? true}
+                    plantPassM={Number(report?.thresholds?.geo?.plant_pass_m ?? 150)}
+                    plantWarnM={Number(report?.thresholds?.geo?.plant_warn_m ?? 500)}
+                    plantPolygonGeojson={activeCase?.plant_polygon_geojson ?? null}
                   />
                 ))}
               </div>
