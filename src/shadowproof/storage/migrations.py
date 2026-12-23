@@ -113,6 +113,8 @@ CREATE TABLE IF NOT EXISTS auditor_overrides (
     auditor_id TEXT,
     observed_json TEXT NOT NULL,
     rationale TEXT NOT NULL,
+    signature_b64 TEXT,
+    key_fingerprint TEXT,
     created_at TEXT NOT NULL
 );
 
@@ -121,9 +123,18 @@ CREATE INDEX IF NOT EXISTS idx_overrides_case ON auditor_overrides(case_id);
 
 
 def apply_migrations(conn: sqlite3.Connection) -> None:
-    """Apply WAL pragmas and idempotent schema creation."""
+    """Apply WAL pragmas and idempotent schema creation + additive column migrations."""
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
     conn.execute("PRAGMA busy_timeout=5000;")
     conn.executescript(SCHEMA_SQL)
+
+    # Idempotent additive migration for existing SQLite databases missing override signature columns
+    existing_cols = {
+        row[1] for row in conn.execute("PRAGMA table_info(auditor_overrides)").fetchall()
+    }
+    if "signature_b64" not in existing_cols:
+        conn.execute("ALTER TABLE auditor_overrides ADD COLUMN signature_b64 TEXT;")
+    if "key_fingerprint" not in existing_cols:
+        conn.execute("ALTER TABLE auditor_overrides ADD COLUMN key_fingerprint TEXT;")
     conn.commit()

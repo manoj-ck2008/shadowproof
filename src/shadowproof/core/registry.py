@@ -3,10 +3,13 @@
 import asyncio
 from dataclasses import dataclass, field
 from importlib.metadata import entry_points
+import logging
 from typing import Any, Awaitable, Callable, Literal, Protocol, runtime_checkable
 
 from shadowproof.core.models import Case, CheckResult, Evidence, QuestionGroup
 from shadowproof.core.profiles import ForensicProfile
+
+logger = logging.getLogger("shadowproof.registry")
 
 
 @dataclass
@@ -73,8 +76,8 @@ class PluginRegistry:
                 if isinstance(plugin, CheckPlugin):
                     self.register(plugin)
                     loaded += 1
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed discovering entry points for group '%s': %s", group, exc)
         return loaded
 
     async def execute(self, check_id: str, ctx: CheckContext) -> list[CheckResult]:

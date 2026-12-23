@@ -34,3 +34,22 @@ def compute_bands(
     band_label = resolved_labels.get(band, default_labels[band])
 
     return material, material_checks, warnings, band, band_label
+
+
+def compute_triage_score(
+    results: list[CheckResult],
+    weights: dict[str, int] | None = None,
+) -> int:
+    """Compute a deterministic review priority score (triage ordering aid, not a probability).
+
+    Each failing check contributes full weight once; each warning-only check contributes half weight once.
+    """
+    w = weights or {}
+    failing = {r.id for r in results if r.status == "fail"}
+    warning = {r.id for r in results if r.status == "warn"} - failing
+    score = 0
+    for cid in failing:
+        score += int(w.get(cid, 10))
+    for cid in warning:
+        score += max(1, int(round(w.get(cid, 10) * 0.5)))
+    return score

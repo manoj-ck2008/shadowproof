@@ -6,5 +6,9 @@ weights:
   geo: 20
   tonnage_match: 15
   capacity: 10
+  energy_balance: 20
+  continuity: 20
+  provenance: 20
   metadata: 5
   editing: 5
+  weather_scene: 10

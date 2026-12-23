@@ -6,6 +6,8 @@ from pathlib import Path
 import uuid
 from PIL import Image, ImageOps
 
+Image.MAX_IMAGE_PIXELS = 50_000_000
+
 
 class ContentAddressedBlobStore:
     """Stores immutable evidence blobs and thumbnails keyed by SHA-256."""
