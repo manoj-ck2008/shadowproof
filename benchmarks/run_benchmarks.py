@@ -115,6 +115,7 @@ def _evaluate_benchmarks(offline: bool = True) -> dict[str, Any]:
                 {
                     "key": key,
                     "label": entry.get("label", key),
+                    "expected_outcome": entry.get("expected_fail_checks") or entry.get("expected_band") or entry.get("expected_band_in") or entry.get("expected_checks_present") or [],
                     "band": report.band,
                     "fails": report.material_inconsistencies,
                     "warns": report.warnings,
@@ -137,9 +138,8 @@ def _evaluate_benchmarks(offline: bool = True) -> dict[str, Any]:
 
 def write_outputs(summary: dict[str, Any]) -> None:
     root = get_root_dir()
-    (root / "benchmarks" / "results.json").write_text(
-        json.dumps(summary, indent=2), encoding="utf-8"
-    )
+    with open(root / "benchmarks" / "results.json", "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(summary, indent=2) + "\n")
 
     lines = [
         "# SHADOWPROOF v2.0 Calibration Benchmarks",
@@ -147,23 +147,27 @@ def write_outputs(summary: dict[str, Any]) -> None:
         f"- **Execution Mode:** `{'offline (hermetic)' if summary['offline'] else 'live'}`",
         f"- **Assertions Passed:** `{summary['assertions_passed']} / {summary['assertions_total']}`",
         "",
-        "| Benchmark Case | Expected Outcome | Observed Band | Fails | Warns | Wall Time (ms) | Status |",
-        "| :--- | :--- | :--- | ---: | ---: | ---: | :--- |",
+        "| Benchmark Case | Expected Outcome | Observed Fails | Observed Band | Fails | Warns | Wall Time (ms) | Status |",
+        "| :--- | :--- | :--- | :--- | ---: | ---: | ---: | :--- |",
     ]
     for c in summary["cases"]:
         status_str = "PASS" if c.get("ok") else f"FAIL ({'; '.join(c.get('notes', []))})"
         lines.append(
-            f"| `{c['key']}` ({c.get('label', '')}) | `{c.get('failing_ids', [])}` | "
-            f"`{c.get('band', 'N/A')}` | {c.get('fails', '-')} | {c.get('warns', '-')} | "
-            f"{c.get('wall_ms', '-')} | {status_str} |"
+            f"| `{c['key']}` ({c.get('label', '')}) | `{c.get('expected_outcome', [])}` | "
+            f"`{c.get('failing_ids', [])}` | `{c.get('band', 'N/A')}` | {c.get('fails', '-')} | "
+            f"{c.get('warns', '-')} | {c.get('wall_ms', '-')} | {status_str} |"
         )
     lines.append("")
-    (root / "docs" / "BENCHMARKS.md").write_text("\n".join(lines), encoding="utf-8")
+    with open(root / "docs" / "BENCHMARKS.md", "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines))
 
 
 if __name__ == "__main__":
-    offline_flag = "--live" not in sys.argv[1:]
+    args = set(sys.argv[1:])
+    offline_flag = "--live" not in args
+    check_only = "--check" in args
     summary = _evaluate_benchmarks(offline=offline_flag)
-    write_outputs(summary)
+    if not check_only:
+        write_outputs(summary)
     print(json.dumps(summary, indent=2))
     sys.exit(0 if summary["all_passed"] else 1)
