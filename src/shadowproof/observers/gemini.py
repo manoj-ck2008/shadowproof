@@ -13,6 +13,13 @@ from shadowproof.observers.protocol import Observer, preprocess_image_bytes
 from shadowproof.observers.schemas import SceneAnalysis, SceneRead, SlipRead
 
 
+def _is_non_retryable(exc: Exception) -> bool:
+    if isinstance(exc, ImportError):
+        return True
+    msg = str(exc).lower()
+    return any(tok in msg for tok in ("401", "403", "404", "invalid api key", "api_key_invalid", "not found"))
+
+
 class GeminiObserver:
     """Production observer implementing cache-first lookup, Gemini Flash, and offline fallbacks."""
 
@@ -87,6 +94,8 @@ class GeminiObserver:
                         ),
                         timeout=self.timeout_s,
                     )
+                    if not resp.text:
+                        raise ValueError("Empty response text from Gemini API")
                     analysis = SceneAnalysis.model_validate_json(resp.text)
                     self.cache.put(
                         sha256=sha256,
@@ -96,7 +105,9 @@ class GeminiObserver:
                         prompt_version=PROMPT_VERSION,
                     )
                     return SceneRead(analysis=analysis, source="ai_live", model=self.model)
-                except Exception:
+                except Exception as exc:
+                    if _is_non_retryable(exc):
+                        break
                     if attempt < 2:
                         await asyncio.sleep((2 ** attempt) * 0.5 + random.uniform(0.0, 0.3))
                         continue
@@ -116,6 +127,8 @@ class GeminiObserver:
                     ),
                     timeout=self.timeout_s,
                 )
+                if not resp.text:
+                    raise ValueError("Empty fallback response text from Gemini API")
                 analysis = SceneAnalysis.model_validate_json(resp.text)
                 self.cache.put(
                     sha256=sha256,
@@ -188,6 +201,8 @@ class GeminiObserver:
                         ),
                         timeout=self.timeout_s,
                     )
+                    if not resp.text:
+                        raise ValueError("Empty slip response text from Gemini API")
                     fields = SlipFields.model_validate_json(resp.text)
                     self.cache.put(
                         sha256=sha256,
@@ -197,7 +212,9 @@ class GeminiObserver:
                         prompt_version=PROMPT_VERSION,
                     )
                     return SlipRead(fields=fields, source="ai_live", model=self.model)
-                except Exception:
+                except Exception as exc:
+                    if _is_non_retryable(exc):
+                        break
                     if attempt < 2:
                         await asyncio.sleep((2 ** attempt) * 0.5 + random.uniform(0.0, 0.3))
                         continue
@@ -217,6 +234,8 @@ class GeminiObserver:
                     ),
                     timeout=self.timeout_s,
                 )
+                if not resp.text:
+                    raise ValueError("Empty fallback slip response text from Gemini API")
                 fields = SlipFields.model_validate_json(resp.text)
                 self.cache.put(
                     sha256=sha256,

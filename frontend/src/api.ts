@@ -9,33 +9,84 @@ import {
   HealthStatus,
 } from './types';
 
+export function getAuthHeaders(): Record<string, string> {
+  try {
+    const token = localStorage.getItem('shadowproof_api_key')?.trim();
+    if (token) return { Authorization: `Bearer ${token}` };
+  } catch {
+    // Ignore storage access errors in private/restricted browsers
+  }
+  return {};
+}
+
+export class AuthRequiredError extends Error {
+  constructor(message = 'Authentication required') {
+    super(message);
+    this.name = 'AuthRequiredError';
+  }
+}
+
+let onAuthRequired: (() => void) | null = null;
+export function setAuthRequiredHandler(fn: (() => void) | null) {
+  onAuthRequired = fn;
+}
+
+export async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  const auth = getAuthHeaders();
+  if (auth.Authorization && !headers.has('Authorization')) {
+    headers.set('Authorization', auth.Authorization);
+  }
+  const resp = await fetch(url, { credentials: 'same-origin', ...init, headers });
+  if (resp.status === 401 && url !== '/api/auth/session') {
+    onAuthRequired?.();
+    throw new AuthRequiredError('API key required to access this server.');
+  }
+  return resp;
+}
+
+export async function createAuthSession(apiKey: string): Promise<boolean> {
+  const resp = await fetch('/api/auth/session', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ api_key: apiKey }),
+  });
+  return resp.ok;
+}
+
+export async function clearAuthSession(): Promise<void> {
+  await fetch('/api/auth/session', { method: 'DELETE', credentials: 'same-origin' }).catch(() => undefined);
+}
+
 export async function fetchHealth(): Promise<HealthStatus> {
-  const res = await fetch('/api/health');
+  const res = await apiFetch('/api/health');
   if (!res.ok) throw new Error('Health check failed');
   return res.json();
 }
 
 export async function fetchConfig(): Promise<AppConfig> {
-  const res = await fetch('/api/config');
+  const res = await apiFetch('/api/config');
   if (!res.ok) throw new Error('Config fetch failed');
   return res.json();
 }
 
-export async function fetchDemoCases(): Promise<DemoCaseMeta[]> {
-  const res = await fetch('/api/demo/cases');
+export async function fetchDemoCases(includeFixtures: boolean = false): Promise<DemoCaseMeta[]> {
+  const qs = includeFixtures ? '?include_fixtures=true' : '';
+  const res = await apiFetch(`/api/demo/cases${qs}`);
   if (!res.ok) throw new Error('Failed to load demo cases');
   return res.json();
 }
 
 export async function loadDemoCase(key: string): Promise<string> {
-  const res = await fetch(`/api/demo/load/${key}`, { method: 'POST' });
+  const res = await apiFetch(`/api/demo/load/${key}`, { method: 'POST' });
   if (!res.ok) throw new Error(`Failed to instantiate demo case ${key}`);
   const data = await res.json();
   return data.case_id;
 }
 
 export async function fetchCasesList(): Promise<CaseListItem[]> {
-  const res = await fetch('/api/cases');
+  const res = await apiFetch('/api/cases');
   if (!res.ok) throw new Error('Failed to list evaluated cases');
   return res.json();
 }
@@ -53,7 +104,7 @@ export async function createCase(payload: {
   monthly_electricity_kwh?: number | null;
   process_type?: string;
 }): Promise<Case> {
-  const res = await fetch('/api/cases', {
+  const res = await apiFetch('/api/cases', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -75,7 +126,7 @@ export async function uploadEvidence(
     roles.forEach((r) => formData.append('roles', r));
   }
 
-  const res = await fetch(`/api/cases/${caseId}/evidence`, {
+  const res = await apiFetch(`/api/cases/${caseId}/evidence`, {
     method: 'POST',
     body: formData,
   });
@@ -90,7 +141,7 @@ export async function importCaseZip(
   const formData = new FormData();
   formData.append('file', file);
   formData.append('profile_id', profileId);
-  const res = await fetch('/api/cases/import-zip', {
+  const res = await apiFetch('/api/cases/import-zip', {
     method: 'POST',
     body: formData,
   });
@@ -102,7 +153,7 @@ export async function importCaseZip(
 }
 
 export async function fetchCaseReport(caseId: string): Promise<CaseReport> {
-  const res = await fetch(`/api/cases/${caseId}/report`);
+  const res = await apiFetch(`/api/cases/${caseId}/report`);
   if (!res.ok) throw new Error('Failed to fetch case report');
   return res.json();
 }
@@ -118,7 +169,7 @@ export async function submitAuditorOverride(
     rationale: string;
   }
 ): Promise<CaseReport> {
-  const res = await fetch(`/api/cases/${caseId}/evidence/${evidenceId}/override`, {
+  const res = await apiFetch(`/api/cases/${caseId}/evidence/${evidenceId}/override`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -138,7 +189,7 @@ export async function evaluateShadowCaliper(payload: {
   uncertainty_deg?: number;
   claimed_elev_deg?: number | null;
 }): Promise<CaliperResult> {
-  const res = await fetch('/api/tools/shadow-caliper', {
+  const res = await apiFetch('/api/tools/shadow-caliper', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),

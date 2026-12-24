@@ -1,7 +1,7 @@
 """Pydantic schemas for AI and local observations."""
 
 from typing import Literal, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from shadowproof.core.models import SlipFields
 
 
@@ -13,8 +13,8 @@ class SceneAnalysis(BaseModel):
     artificial_lighting: bool = False
     vehicles_visible: int = 0
     truck_state: Literal["loaded", "empty", "unclear", "no_truck"] = "unclear"
-    visible_text: list[str] = []
-    confidence: float
+    visible_text: list[str] = Field(default_factory=list)
+    confidence: float = Field(ge=0.0, le=1.0)
     notes: str = ""
 
 

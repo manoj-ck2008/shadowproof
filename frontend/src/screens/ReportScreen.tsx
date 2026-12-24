@@ -78,7 +78,9 @@ export const ReportScreen: React.FC = () => {
                 {report.band_label}
               </span>
               <div className="mt-1.5 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
-                {report.material_inconsistencies} material incompatibilities · {report.warnings} warnings
+                {report.material_inconsistencies}{' '}
+                {report.material_inconsistencies === 1 ? 'material inconsistency' : 'material inconsistencies'} ·{' '}
+                {report.warnings} {report.warnings === 1 ? 'warning' : 'warnings'}
               </div>
             </div>
           </div>
@@ -125,7 +127,7 @@ export const ReportScreen: React.FC = () => {
             return (
               <div key={pillar.key} className="space-y-2">
                 <h3 className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
-                  Pillar {pillar.number}: {pillar.label} — {pillar.question}
+                  Pillar {pillar.number}: {pillar.label}: {pillar.question}
                 </h3>
                 <div className="overflow-x-auto rounded border" style={{ borderColor: 'var(--border-subtle)' }}>
                   <table className="w-full border-collapse text-left text-xs">

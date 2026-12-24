@@ -37,6 +37,8 @@ def evaluate_shadow_caliper(
     last_min: int | None = None
 
     for pt in sun_curve:
+        if not isinstance(pt, (list, tuple)) or len(pt) < 2:
+            continue
         minute = int(pt[0])
         elev = float(pt[1])
         if elev_min <= elev <= elev_max:

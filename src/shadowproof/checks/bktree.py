@@ -82,7 +82,7 @@ class FastHashIndex:
         for k, p in items:
             self._keys.append(k)
             self._payloads.append(p)
-        self._arr = None
+        self._arr = np.array(self._keys, dtype=np.uint64) if self._keys else np.empty(0, dtype=np.uint64)
 
     def _ensure_array(self) -> np.ndarray:
         if self._arr is None:
@@ -97,6 +97,6 @@ class FastHashIndex:
         if arr.size == 0:
             return []
         xor_bytes = np.bitwise_xor(arr, np.uint64(target)).view(np.uint8).reshape(-1, 8)
-        dists = _POPCNT8[xor_bytes].sum(axis=1)
+        dists = _POPCNT8[xor_bytes].sum(axis=1, dtype=np.uint8)
         idxs = np.flatnonzero(dists <= max_dist)
         return [(int(dists[i]), self._payloads[int(i)]) for i in idxs]

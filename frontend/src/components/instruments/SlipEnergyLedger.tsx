@@ -108,8 +108,9 @@ export const SlipEnergyLedger: React.FC<SlipEnergyLedgerProps> = ({ result }) =>
     );
   }
 
-  if (result.id === 'capacity' && d.utilization_pct != null) {
-    const pct = Math.min(200, Number(d.utilization_pct));
+  const capPct = d.percentage ?? d.utilization_pct;
+  if (result.id === 'capacity' && capPct != null) {
+    const pct = Math.max(0, Math.min(200, Number(capPct)));
     return (
       <div
         className="mt-3 rounded-lg border p-3 text-xs"
@@ -131,7 +132,7 @@ export const SlipEnergyLedger: React.FC<SlipEnergyLedgerProps> = ({ result }) =>
           style={{ backgroundColor: 'var(--bg-card-subtle)' }}
         >
           <div
-            className="h-full rounded-full"
+            className="h-full rounded-full transition-all"
             style={{
               width: `${Math.min(100, pct)}%`,
               backgroundColor:

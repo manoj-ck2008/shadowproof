@@ -8,10 +8,33 @@ interface MirrorStudioProps {
   pair: Record<string, any>;
 }
 
+function transformCssForDihedral(transform: string | undefined, apply: boolean): string | undefined {
+  if (!apply) return undefined;
+  switch (transform) {
+    case 'rot90':
+      return 'rotate(-90deg)';
+    case 'rot180':
+      return 'rotate(180deg)';
+    case 'rot270':
+      return 'rotate(90deg)';
+    case 'horizontal_mirror':
+      return 'scaleX(-1)';
+    case 'vertical_mirror':
+      return 'scaleY(-1)';
+    case 'mirror_rot90':
+      return 'rotate(-90deg) scaleX(-1)';
+    case 'mirror_rot270':
+      return 'rotate(90deg) scaleX(-1)';
+    default:
+      return 'scaleX(-1)';
+  }
+}
+
 export const MirrorStudio: React.FC<MirrorStudioProps> = ({ caseId, pair }) => {
   const [sliderPct, setSliderPct] = useState(50);
   const [mode, setMode] = useState<'curtain' | 'side_by_side'>('curtain');
-  const [flipPreview, setFlipPreview] = useState(Boolean(pair?.mirrored));
+  const hasTransform = Boolean(pair?.transform && pair.transform !== 'identical');
+  const [applyAlign, setApplyAlign] = useState(Boolean(pair?.mirrored || hasTransform));
 
   const leftEvId = String(pair?.a || '');
   const rightRaw = String(pair?.b || '');
@@ -26,22 +49,22 @@ export const MirrorStudio: React.FC<MirrorStudioProps> = ({ caseId, pair }) => {
   const rightUrl = isSeedPool
     ? getDemoPoolImageUrl(parsedRightEv)
     : getEvidenceFileUrl(hasColon && rightCaseId ? rightCaseId : caseId, parsedRightEv);
+  const alignedTransform = transformCssForDihedral(pair?.transform, applyAlign);
 
   return (
     <div
-      className="mt-3 rounded-lg border p-3"
+      className="mt-3 rounded-lg p-3"
       style={{
         backgroundColor: 'var(--bg-inset)',
-        borderColor: 'var(--border-subtle)',
       }}
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-            Mirror Comparison Studio ({leftEvId} vs {rightRaw})
+            Mirror Comparison Studio ({leftEvId} vs {parsedRightEv})
           </div>
           <div className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            Dihedral match: {pair?.transform || 'identical'} · pHash distance {pair?.distance ?? '--'} bits
+            Match: {pair?.transform || 'identical'} · pHash distance {pair?.distance ?? '--'} bits
           </div>
         </div>
 
@@ -57,11 +80,11 @@ export const MirrorStudio: React.FC<MirrorStudioProps> = ({ caseId, pair }) => {
           </button>
           <button
             type="button"
-            onClick={() => setFlipPreview((v) => !v)}
+            onClick={() => setApplyAlign((v) => !v)}
             className="btn-secondary text-[11px]"
             style={{ padding: '4px 8px' }}
           >
-            <FlipHorizontal2 size={12} /> {flipPreview ? 'Unflip Reference' : 'Mirror Reference'}
+            <FlipHorizontal2 size={12} /> {applyAlign ? 'Reset Orientation' : 'Align Orientation'}
           </button>
         </div>
       </div>
@@ -69,60 +92,54 @@ export const MirrorStudio: React.FC<MirrorStudioProps> = ({ caseId, pair }) => {
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_195px]">
         <div>
           {mode === 'curtain' ? (
-            <div
-              className="relative h-56 w-full overflow-hidden rounded-lg border select-none"
-              style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-card)' }}
-            >
-              <img
-                src={rightUrl}
-                alt={`Reference evidence ${rightRaw}`}
-                className="h-full w-full object-cover"
-                style={{ transform: flipPreview ? 'scaleX(-1)' : undefined }}
-              />
+            <div>
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                <span>Left: {leftEvId} (current)</span>
+                <span>Right: {parsedRightEv}{applyAlign ? ' (aligned)' : ''}</span>
+              </div>
               <div
-                className="absolute inset-0 overflow-hidden"
-                style={{ clipPath: `inset(0 ${100 - sliderPct}% 0 0)` }}
+                className="relative h-56 w-full overflow-hidden rounded-lg border select-none"
+                style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-card)' }}
               >
                 <img
-                  src={leftUrl}
-                  alt={`Current claim evidence ${leftEvId}`}
-                  className="h-full w-full object-cover"
+                  src={rightUrl}
+                  alt={`Reference evidence ${rightRaw}`}
+                  className="h-full w-full object-contain"
+                  style={{ transform: alignedTransform }}
                 />
-              </div>
-              <div
-                className="pointer-events-none absolute inset-y-0 w-0.5"
-                style={{ left: `${sliderPct}%`, backgroundColor: 'var(--accent)' }}
-              />
-              <div
-                className="absolute left-2 top-2 rounded px-1.5 py-0.5 font-mono text-[10px]"
-                style={{ backgroundColor: 'rgba(9,13,22,0.75)', color: '#F8FAFC' }}
-              >
-                Current: {leftEvId}
-              </div>
-              <div
-                className="absolute right-2 top-2 rounded px-1.5 py-0.5 font-mono text-[10px]"
-                style={{ backgroundColor: 'rgba(9,13,22,0.75)', color: '#F8FAFC' }}
-              >
-                Match: {parsedRightEv} {flipPreview ? '(flipped)' : ''}
+                <div
+                  className="absolute inset-0 overflow-hidden"
+                  style={{ clipPath: `inset(0 ${100 - sliderPct}% 0 0)` }}
+                >
+                  <img
+                    src={leftUrl}
+                    alt={`Current claim evidence ${leftEvId}`}
+                    className="h-full w-full object-contain"
+                  />
+                </div>
+                <div
+                  className="pointer-events-none absolute inset-y-0 w-0.5"
+                  style={{ left: `${sliderPct}%`, backgroundColor: 'var(--accent)' }}
+                />
               </div>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2">
-              <div className="overflow-hidden rounded border" style={{ borderColor: 'var(--border-subtle)' }}>
-                <img src={leftUrl} alt={leftEvId} className="h-44 w-full object-cover" />
+              <div className="overflow-hidden rounded border" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-card)' }}>
+                <img src={leftUrl} alt={leftEvId} className="h-44 w-full object-contain" />
                 <div className="px-2 py-1 font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
                   Current: {leftEvId}
                 </div>
               </div>
-              <div className="overflow-hidden rounded border" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="overflow-hidden rounded border" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-card)' }}>
                 <img
                   src={rightUrl}
                   alt={rightRaw}
-                  className="h-44 w-full object-cover"
-                  style={{ transform: flipPreview ? 'scaleX(-1)' : undefined }}
+                  className="h-44 w-full object-contain"
+                  style={{ transform: alignedTransform }}
                 />
                 <div className="px-2 py-1 font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                  Match: {parsedRightEv} {flipPreview ? '(mirrored)' : ''}
+                  Match: {parsedRightEv} {applyAlign ? '(aligned)' : ''}
                 </div>
               </div>
             </div>

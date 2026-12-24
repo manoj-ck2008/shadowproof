@@ -27,14 +27,23 @@ def _load_cities() -> list[dict[str, Any]]:
 
 
 def nearest_place(lat: float, lon: float, max_km: float = 150.0) -> str | None:
-    """Return 'City, CC' for the nearest city within max_km, else None."""
+    """Return 'City, CC' for the nearest city within max_km, handling high latitudes and antimeridian."""
     cities = _load_cities()
     best_dist = float("inf")
     best_label: str | None = None
+    lat_pad = (max_km / 111.0) + 0.5
+    cos_lat = max(0.05, math.cos(math.radians(lat)))
+    lon_pad = min(180.0, (max_km / (111.0 * cos_lat)) + 0.5)
     for c in cities:
-        if abs(c["lat"] - lat) > 2.5 or abs(c["lon"] - lon) > 2.5:
+        clat = float(c["lat"])
+        clon = float(c["lon"])
+        if abs(clat - lat) > lat_pad:
             continue
-        d = _haversine_km_fast(lat, lon, float(c["lat"]), float(c["lon"]))
+        dlon = abs(clon - lon)
+        dlon = min(dlon, 360.0 - dlon)
+        if dlon > lon_pad:
+            continue
+        d = _haversine_km_fast(lat, lon, clat, clon)
         if d < best_dist:
             best_dist = d
             best_label = f"{c['name']}, {c['country']}"

@@ -1,15 +1,23 @@
 """Duplicate check: 8-way Dihedral pHash + dHash + OpenCV ORB RANSAC verification."""
 
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 import cv2
 import imagehash
+import numpy as np
 from PIL import Image, ImageOps
 
 from shadowproof.checks.bktree import FastHashIndex
 from shadowproof.checks.common import step_calc, step_input, step_result, step_rule
 from shadowproof.core.config import DuplicateThresholds
 from shadowproof.core.models import CheckResult, Evidence, Step
+
+
+def _to_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 DIHEDRAL_LABELS = [
     "identical",
@@ -118,8 +126,13 @@ def verify_orb_homography(
     ratio: float = 0.75,
 ) -> dict[str, Any]:
     """Confirm geometric alignment between two images using ORB + Lowe ratio + RANSAC homography."""
-    img1 = cv2.imread(str(path_a), cv2.IMREAD_GRAYSCALE)
-    img2 = cv2.imread(str(path_b), cv2.IMREAD_GRAYSCALE)
+    try:
+        buf1 = np.fromfile(str(path_a), dtype=np.uint8)
+        buf2 = np.fromfile(str(path_b), dtype=np.uint8)
+        img1 = cv2.imdecode(buf1, cv2.IMREAD_GRAYSCALE) if buf1.size else None
+        img2 = cv2.imdecode(buf2, cv2.IMREAD_GRAYSCALE) if buf2.size else None
+    except Exception:
+        return {"ran": False, "inliers": 0, "good_matches": 0, "inlier_ratio": 0.0}
     if img1 is None or img2 is None:
         return {"ran": False, "inliers": 0, "good_matches": 0, "inlier_ratio": 0.0}
 
@@ -140,8 +153,6 @@ def verify_orb_homography(
 
     if len(good) < 4:
         return {"ran": True, "inliers": 0, "good_matches": len(good), "inlier_ratio": 0.0}
-
-    import numpy as np
 
     src_pts = np.array([kp1[m.queryIdx].pt for m in good], dtype=np.float32).reshape(-1, 1, 2)
     dst_pts = np.array([kp2[m.trainIdx].pt for m in good], dtype=np.float32).reshape(-1, 1, 2)
@@ -166,7 +177,7 @@ def _hashes_for_evidence(ev: Evidence) -> list[str]:
 
 def _hashes_for_pool_entry(entry: dict[str, Any]) -> list[str]:
     dihedral = entry.get("dihedral_hashes")
-    if dihedral:
+    if dihedral and len(dihedral) == 8:
         return list(dihedral)
     p0 = entry.get("phash")
     p4 = entry.get("phash_mirror")
@@ -182,6 +193,7 @@ def check_duplicates(
     thresholds: DuplicateThresholds | None = None,
     screening_note: str | None = None,
     path_map: dict[str, Path] | None = None,
+    pool_path_map: dict[tuple[str, str], Path] | None = None,
 ) -> list[CheckResult]:
     """Check all photos for duplicate or near-duplicate reuse intra-case and against pool."""
     t = thresholds or DuplicateThresholds()
@@ -192,6 +204,7 @@ def check_duplicates(
     pool = pool_entries or []
     results: list[CheckResult] = []
     paths = path_map or {}
+    pool_paths = pool_path_map or {}
 
     def _evaluate_pair(
         dist: int,
@@ -236,7 +249,9 @@ def check_duplicates(
             mirrored = "mirror" in resolved_tf
             time_gap_min = None
             if p1.exif and p1.exif.taken_local and p2.exif and p2.exif.taken_local:
-                time_gap_min = round(abs((p2.exif.taken_local - p1.exif.taken_local).total_seconds()) / 60.0, 1)
+                time_gap_min = round(
+                    abs((_to_utc(p2.exif.taken_local) - _to_utc(p1.exif.taken_local)).total_seconds()) / 60.0, 1
+                )
 
             pair_info = {
                 "a": p1.id,
@@ -255,9 +270,15 @@ def check_duplicates(
             tf_txt = f" ({resolved_tf.replace('_', ' ')})" if resolved_tf != "identical" else ""
             desc = "same image" if status == "fail" else "near-duplicate (re-exposed, cropped or re-edited)"
 
+            extra_calc = ""
+            if dhash_dist is not None:
+                extra_calc += f" dHash distance: {dhash_dist} bits."
+            if orb_info and orb_info.get("ran"):
+                extra_calc += f" ORB RANSAC inliers: {orb_info['inliers']} (ratio {orb_info['inlier_ratio']})."
+
             derivation: list[Step] = [
                 step_input(f"Compared photo {p1.id} against photo {p2.id} in claim {case_id}."),
-                step_calc(f"Dihedral pHash Hamming distance: {dist} bits{tf_txt}."),
+                step_calc(f"Dihedral pHash Hamming distance: {dist} bits{tf_txt}.{extra_calc}"),
                 step_rule(
                     f"Threshold: <= {t.same_max_bits} bits indicates same image; "
                     f"<= {t.near_max_bits} bits indicates near-duplicate (ORB verified up to {t.gray_zone_max_bits} bits)."
@@ -298,8 +319,19 @@ def check_duplicates(
         ha = _hashes_for_evidence(p)
         if not ha:
             continue
-        q_int = int(ha[0], 16)
-        raw_hits = pool_idx.query(q_int, t.gray_zone_max_bits)
+        # Query all available dihedral orientations so legacy single-hash pool entries match rotated/mirrored claims.
+        raw_hits: list[tuple[int, tuple[dict[str, Any], int]]] = []
+        seen_q: set[int] = set()
+        for qh in ha:
+            try:
+                q_int = int(qh, 16)
+            except ValueError:
+                continue
+            if q_int in seen_q:
+                continue
+            seen_q.add(q_int)
+            raw_hits.extend(pool_idx.query(q_int, t.gray_zone_max_bits))
+
         # Group best match per (pool_case_id, pool_evidence_id)
         best_by_entry: dict[tuple[str, str], tuple[int, int, dict[str, Any]]] = {}
         for d, (entry, tf_i) in raw_hits:
@@ -312,7 +344,10 @@ def check_duplicates(
             entry_hashes = _hashes_for_pool_entry(entry)
             dist2, transform, bit_diff_hex = dihedral_distance(ha, entry_hashes)
             dhash_dist = hamming_hex(p.dhash, entry["dhash"])[0] if (p.dhash and entry.get("dhash")) else None
-            status, resolved_tf, orb_info = _evaluate_pair(dist2, transform, dhash_dist, paths.get(p.id), None)
+            pool_img_path = pool_paths.get((other_case_id, other_ev_id))
+            status, resolved_tf, orb_info = _evaluate_pair(
+                dist2, transform, dhash_dist, paths.get(p.id), pool_img_path
+            )
             if status is None:
                 continue
 
@@ -335,9 +370,15 @@ def check_duplicates(
                 "kind": "prior_claim",
             }
 
+            extra_pool_calc = ""
+            if dhash_dist is not None:
+                extra_pool_calc += f" dHash distance: {dhash_dist} bits."
+            if orb_info and orb_info.get("ran"):
+                extra_pool_calc += f" ORB RANSAC inliers: {orb_info['inliers']} (ratio {orb_info['inlier_ratio']})."
+
             derivation = [
                 step_input(f"Compared photo {p.id} against historical evidence {other_ev_id} from claim {other_case_id}."),
-                step_calc(f"Dihedral pHash Hamming distance: {dist2} bits{tf_txt}."),
+                step_calc(f"Dihedral pHash Hamming distance: {dist2} bits{tf_txt}.{extra_pool_calc}"),
                 step_rule(f"Hamming distance <= {t.same_max_bits} bits matches image across claims."),
                 step_result(f"Image matches photo {other_ev_id} from earlier claim {other_case_id}. A reused image needs an explanation."),
             ]

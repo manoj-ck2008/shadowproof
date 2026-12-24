@@ -138,6 +138,7 @@ export interface CaseReport {
   material_inconsistencies: number;
   material_checks: string[];
   warnings: number;
+  triage_score?: number;
   band: 'LOW' | 'REVIEW' | 'HIGH';
   band_label: string;
   ai_status: 'live' | 'cached' | 'heuristic' | 'off';
@@ -155,6 +156,7 @@ export interface CaseListItem {
   band_label: string;
   material_inconsistencies: number;
   warnings: number;
+  triage_score?: number;
   report_hash: string;
 }
 
@@ -200,11 +202,23 @@ export interface HealthStatus {
   missing_demo_cache?: string[];
 }
 
+export interface CompatibleWindow {
+  start_minute: number;
+  end_minute: number;
+  start_hhmm: string;
+  end_hhmm: string;
+}
+
 export interface CaliperResult {
   valid: boolean;
   status: string;
+  object_px?: number;
+  shadow_px?: number;
+  ratio_l_over_h?: number;
   elev_raw_deg: number | null;
+  uncertainty_deg?: number;
   elev_band_deg: [number, number] | null;
-  compatible_windows: string[];
+  compatible_windows: CompatibleWindow[];
+  reason?: string;
   note: string;
 }

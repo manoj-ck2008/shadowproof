@@ -394,6 +394,7 @@ async def analyze_case(
         material_inconsistencies=mat_count,
         material_checks=mat_checks,
         warnings=warn_count,
+        triage_score=triage_score,
         band=band,
         band_label=band_label,
         ai_status=ai_status,

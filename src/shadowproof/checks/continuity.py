@@ -5,9 +5,11 @@ import re
 from typing import Any
 
 from shadowproof.checks.common import step_calc, step_input, step_result, step_rule
+from shadowproof.checks.timezone import resolve_local_tz
 from shadowproof.core.models import Case, CheckResult, Evidence, Status, Step
 
 _PLATE_RE = re.compile(r"\b([A-Z]{2})[\s-]?([0-9OI]{1,2})[\s-]?([A-Z01]{0,3})[\s-]?([0-9OI]{4})\b")
+_BH_PLATE_RE = re.compile(r"\b([0-9]{2})[\s-]?(BH)[\s-]?([0-9]{4})[\s-]?([A-HJ-NP-Z]{1,2})\b")
 
 
 def _fix_digits(s: str) -> str:
@@ -19,10 +21,14 @@ def _fix_letters(s: str) -> str:
 
 
 def normalize_indian_plate(raw: str | None) -> str | None:
-    """Normalize Indian RTO vehicle registration numbers (e.g. 'KA 01 EA 4912' -> 'KA01EA4912')."""
+    """Normalize Indian RTO & BH-series vehicle plates (e.g. 'KA 01 EA 4912' -> 'KA01EA4912')."""
     if not raw:
         return None
     cleaned = re.sub(r"\s+", " ", raw.strip().upper())
+    bh = _BH_PLATE_RE.search(cleaned)
+    if bh:
+        yy, bh_tag, num, series = bh.groups()
+        return f"{yy}{bh_tag}{num}{series}"
     m = _PLATE_RE.search(cleaned)
     if not m:
         return None
@@ -138,13 +144,20 @@ def check_continuity(
             and p.exif
             and p.exif.taken_local
         ):
-            p_naive = p.exif.taken_local.replace(tzinfo=None)
+            plant_tz, _, _ = resolve_local_tz(
+                case.plant_lat, case.plant_lon, fallback_tz=case.timezone_iana or "Asia/Kolkata"
+            )
+            p_dt = p.exif.taken_local
+            if p_dt.tzinfo and not (p.exif.tz_assumed and p.exif.tz_iana is None):
+                p_local = p_dt.astimezone(plant_tz).replace(tzinfo=None)
+            else:
+                p_local = p_dt.replace(tzinfo=None)
             for s in slips:
                 if s.slip is None:
                     continue
                 if (s.slip.net_kg or 0.0) > 1000.0:
                     s_dt = _parse_slip_dt(s.slip.date, s.slip.time)
-                    if s_dt is not None and abs((s_dt - p_naive).total_seconds()) <= 900:
+                    if s_dt is not None and abs((s_dt - p_local).total_seconds()) <= 900:
                         empty_truck_conflicts.append(
                             f"Photo {p.id} (truck_in) appears empty within 15 min of slip {s.id} claiming {s.slip.net_kg:,.0f} kg."
                         )
@@ -156,17 +169,25 @@ def check_continuity(
     plate_matched = False
     if photo_plates and slip_plates:
         matched = [pid for pid, pl in photo_plates if pl in slip_plates]
+        unmatched = [(pid, pl) for pid, pl in photo_plates if pl not in slip_plates]
         if matched:
             plate_matched = True
             derivation.append(
                 step_calc(f"Photo registration plate(s) matched slip vehicle records ({', '.join(sorted(slip_plates))}).")
             )
-        elif len(slip_plates) == 1 and len({pl for _, pl in photo_plates}) == 1:
-            p_id, p_plate = photo_plates[0]
-            s_plate = next(iter(slip_plates))
-            warn_reasons.append(
-                f"Single-truck bundle plate mismatch: photo {p_id} shows {p_plate}, while slip records {s_plate}."
-            )
+        if unmatched and not matched:
+            if len(slip_plates) == 1 and len({pl for _, pl in photo_plates}) == 1:
+                p_id, p_plate = unmatched[0]
+                s_plate = next(iter(slip_plates))
+                warn_reasons.append(
+                    f"Single-truck bundle plate mismatch: photo {p_id} shows {p_plate}, while slip records {s_plate}."
+                )
+            else:
+                photo_list = ", ".join(sorted({pl for _, pl in unmatched}))
+                slip_list = ", ".join(sorted(slip_plates))
+                warn_reasons.append(
+                    f"No photo registration plates ({photo_list}) matched recorded slip vehicles ({slip_list})."
+                )
 
     derivation.insert(
         0,

@@ -33,6 +33,12 @@
     padding: 8px 12px;
   }
 
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--accent-solid);
+    padding: 0;
+  }
+
   input:focus, select:focus, textarea:focus, button:focus-visible {
     outline: 2px solid var(--border-focus);
     outline-offset: 2px;
@@ -48,12 +54,15 @@
   }
 }
 
-/* Shared semantic component classes */
+/* Shared semantic component classes inside @layer components so Tailwind utilities (hidden, sm:inline-flex) always win cleanly */
+@layer components {
+.card,
 .sp-card {
   background-color: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .sp-inset {
@@ -100,11 +109,40 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 9px;
+  padding: 2px 8px;
   border-radius: var(--radius-sm);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 11px;
+  font-weight: 600;
   font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border: 1px solid transparent;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.badge-fail {
+  background-color: var(--status-fail-bg);
+  border-color: var(--status-fail-border);
+  color: var(--status-fail);
+}
+
+.badge-warn {
+  background-color: var(--status-warn-bg);
+  border-color: var(--status-warn-border);
+  color: var(--status-warn);
+}
+
+.badge-pass {
+  background-color: var(--status-pass-bg);
+  border-color: var(--status-pass-border);
+  color: var(--status-pass);
+}
+
+.badge-info {
+  background-color: var(--status-info-bg);
+  border-color: var(--status-info-border);
+  color: var(--status-info);
 }
 
 .badge-source {
@@ -112,7 +150,11 @@
   padding: 2px 7px;
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
+  text-transform: none;
+  letter-spacing: 0;
   background-color: var(--bg-card-subtle);
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
 }
 
 .status-pill {
@@ -144,6 +186,7 @@
   background-color: var(--status-info-bg);
   border: 1px solid var(--status-info-border);
   color: var(--status-info);
+}
 }
 
 @page {

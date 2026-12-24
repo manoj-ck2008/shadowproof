@@ -1,29 +1,55 @@
 """Official MCP Server v2 for SHADOWPROOF deterministic forensic tools."""
 
 from datetime import datetime, timezone
+import os
 from pathlib import Path
 from typing import Any
 
 from astral import Observer
 from astral.sun import azimuth, elevation, sun
 
+from shadowproof import __version__
 from shadowproof.checks.provenance import check_provenance
 from shadowproof.checks.slips import check_slip_math
 from shadowproof.checks.timezone import format_tz_offset, resolve_local_tz
-from shadowproof.core.config import SlipThresholds
+from shadowproof.core.config import SlipThresholds, load_dotenv_safe
 from shadowproof.core.engine import audit_directory, verify_bundle
 from shadowproof.core.models import Evidence, SlipFields
 
+load_dotenv_safe()
+
+
+def _allowed_roots() -> list[Path]:
+    raw = os.environ.get("SHADOWPROOF_MCP_ALLOWED_DIRS", "").strip()
+    if raw:
+        return [Path(p.strip()).resolve() for p in raw.split(os.pathsep) if p.strip()]
+    return [Path.cwd().resolve()]
+
+
+def _validate_mcp_path(raw_path: str) -> Path:
+    resolved = Path(raw_path).expanduser().resolve()
+    roots = _allowed_roots()
+    if not any(resolved == r or resolved.is_relative_to(r) for r in roots):
+        allowed_txt = ", ".join(str(r) for r in roots)
+        raise ValueError(
+            f"Access denied: path '{resolved}' is outside allowed MCP roots ({allowed_txt}). "
+            "Set SHADOWPROOF_MCP_ALLOWED_DIRS to permit additional directories."
+        )
+    return resolved
+
 
 def audit_claim_bundle(path: str, profile: str = "ewaste_cpcb_in", offline: bool = True) -> dict[str, Any]:
-    """Audit a claim directory or .zip bundle and return the structured CaseReport summary."""
-    report = audit_directory(path=Path(path), offline=offline, profile_id=profile)
+    """Audit a claim directory or .zip bundle within allowed MCP roots."""
+    safe_path = _validate_mcp_path(path)
+    report = audit_directory(path=safe_path, offline=offline, profile_id=profile)
     return report.model_dump(mode="json")
 
 
 def verify_report_bundle(path: str, pubkey_path: str | None = None) -> dict[str, Any]:
-    """Verify a JSON report or .spbundle.zip archive offline."""
-    return verify_bundle(report_or_bundle=Path(path), trusted_pubkey_pem=pubkey_path)
+    """Verify a JSON report or .spbundle.zip archive offline within allowed MCP roots."""
+    safe_path = _validate_mcp_path(path)
+    safe_pub = str(_validate_mcp_path(pubkey_path)) if pubkey_path else None
+    return verify_bundle(report_or_bundle=safe_path, trusted_pubkey_pem=safe_pub)
 
 
 def compute_solar_position(lat: float, lon: float, timestamp_iso: str) -> dict[str, Any]:
@@ -52,8 +78,8 @@ def compute_solar_position(lat: float, lon: float, timestamp_iso: str) -> dict[s
 
 
 def inspect_c2pa_credentials(image_path: str) -> dict[str, Any]:
-    """Inspect embedded C2PA Content Credentials offline for an image file."""
-    p = Path(image_path)
+    """Inspect embedded C2PA Content Credentials offline for an image within allowed MCP roots."""
+    p = _validate_mcp_path(image_path)
     ev = Evidence(id=p.stem, case_id="mcp_inspect", kind="photo", filename=p.name, sha256="")
     res = check_provenance(ev, p)
     return res[0].model_dump(mode="json") if res else {"status": "info", "summary": "No photo inspected"}
@@ -87,7 +113,7 @@ def create_mcp_server():
         name="shadowproof-mcp",
         title="SHADOWPROOF Forensic Screening Server",
         description="Deterministic physical, arithmetic, spatial, and C2PA forensic screening tools.",
-        version="2.0.0",
+        version=__version__,
     )
     server.tool()(audit_claim_bundle)
     server.tool()(verify_report_bundle)

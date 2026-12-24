@@ -24,10 +24,26 @@ from shadowproof.observers.protocol import Observer
 
 MAX_BUNDLE_FILES = 200
 MAX_BUNDLE_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
+_READ_CHUNK_BYTES = 64 * 1024
+
+ALLOWED_CASE_JSON_FIELDS = frozenset({
+    "name",
+    "recycler",
+    "plant_lat",
+    "plant_lon",
+    "plant_polygon_geojson",
+    "capacity_t_per_month",
+    "claimed_monthly_t",
+    "claimed_bundle_t",
+    "monthly_electricity_kwh",
+    "process_type",
+    "period",
+    "timezone_iana",
+})
 
 
 def _safe_extract_zip(target: Path, extract_dir: Path) -> None:
-    """Safely extract a zip bundle enforcing path containment, file count, symlink, and byte caps."""
+    """Safely extract a zip bundle enforcing path containment, file count, symlink, and streaming byte caps."""
     resolved_root = extract_dir.resolve()
     total_bytes = 0
     file_count = 0
@@ -48,12 +64,16 @@ def _safe_extract_zip(target: Path, extract_dir: Path) -> None:
             file_count += 1
             if file_count > MAX_BUNDLE_FILES:
                 raise ValueError(f"ZIP archive exceeds maximum file count ({MAX_BUNDLE_FILES})")
-            data = zf.read(member.filename)
-            total_bytes += len(data)
-            if total_bytes > MAX_BUNDLE_UNCOMPRESSED_BYTES:
-                raise ValueError("ZIP archive exceeds 100 MB uncompressed limit")
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(data)
+            with zf.open(member.filename, "r") as src, open(dest, "wb") as out:
+                while True:
+                    chunk = src.read(_READ_CHUNK_BYTES)
+                    if not chunk:
+                        break
+                    total_bytes += len(chunk)
+                    if total_bytes > MAX_BUNDLE_UNCOMPRESSED_BYTES:
+                        raise ValueError("ZIP archive exceeds 100 MB uncompressed limit")
+                    out.write(chunk)
 
 
 def _classify_evidence_kind(path: Path, sidecar_exists: bool) -> str:
@@ -105,13 +125,17 @@ class ForensicEngine:
             raise FileNotFoundError(f"Bundle directory not found: {bundle_dir}")
 
         profile = load_profile(profile_id, strict=True)
-        meta = dict(case_meta or {})
+        meta: dict = {}
         case_json = bundle_dir / "case.json"
         if case_json.exists():
             with open(case_json, "r", encoding="utf-8") as f:
                 loaded = json.load(f)
-            loaded.update(meta)
-            meta = loaded
+            if isinstance(loaded, dict):
+                for key, val in loaded.items():
+                    if key in ALLOWED_CASE_JSON_FIELDS:
+                        meta[key] = val
+        if case_meta:
+            meta.update(case_meta)
 
         case_id = meta.get("id") or f"sdk_{uuid.uuid4().hex[:8]}"
         meta["id"] = case_id
@@ -123,8 +147,9 @@ class ForensicEngine:
         meta.setdefault("claimed_monthly_t", 0.0)
         meta.setdefault("claimed_bundle_t", 0.0)
         meta.setdefault("period", datetime.now(timezone.utc).strftime("%Y-%m"))
-        meta.setdefault("profile_id", profile.profile_id)
-        meta.setdefault("origin", "user")
+        meta["profile_id"] = load_profile(profile.profile_id, strict=True).profile_id
+        meta["origin"] = "user"
+        meta["demo_key"] = None
         meta.setdefault("created_at", datetime.now(timezone.utc).isoformat())
 
         case_obj = Case.model_validate(meta)
@@ -208,12 +233,35 @@ def verify_bundle(report_or_bundle: Path | str, trusted_pubkey_pem: Path | str |
                 data = json.load(f)
             expected = str(data.get("report_hash", ""))
             recomputed = compute_canonical_hash(data)
-            ok = bool(expected) and (recomputed == expected)
+            hash_ok = bool(expected) and (recomputed == expected)
+            errors: list[str] = [] if hash_ok else [f"Canonical hash mismatch: expected {expected}, got {recomputed}"]
+            sig_valid: bool | None = None
+            key_fp: str | None = None
+            pinned = trusted_pubkey_pem is not None
+            if trusted_pubkey_pem is not None:
+                from shadowproof.crypto.signing import Ed25519Signer
+
+                pub_bytes = Path(trusted_pubkey_pem).read_bytes()
+                sig_env = data.get("signature")
+                sig_b64 = sig_env.get("value_b64") if isinstance(sig_env, dict) else None
+                if not sig_b64:
+                    sig_valid = False
+                    errors.append("Trusted public key provided, but report JSON contains no signature")
+                else:
+                    key_fp = Ed25519Signer.fingerprint_from_pem(pub_bytes)
+                    sig_valid = Ed25519Signer.verify_hash_signature(expected, str(sig_b64), pub_bytes)
+                    if not sig_valid:
+                        errors.append("Ed25519 signature verification failed")
+            ok = hash_ok and (sig_valid is not False)
             return {
                 "ok": ok,
                 "status": "MATCH" if ok else "MISMATCH",
+                "hash_match": hash_ok,
+                "signature_valid": sig_valid,
+                "trusted_key_pinned": pinned,
+                "key_fingerprint": key_fp,
                 "report_hash": expected,
-                "errors": [] if ok else [f"Canonical hash mismatch: expected {expected}, got {recomputed}"],
+                "errors": errors,
             }
         except (ValueError, OSError) as exc:
             return {"ok": False, "status": "INVALID", "report_hash": "", "errors": [str(exc)]}

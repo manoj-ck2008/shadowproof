@@ -1,8 +1,11 @@
 """Inspection endpoints: Error Level Analysis (ELA), Auditor Overrides, Shadow Caliper, and raw evidence."""
 
+from datetime import datetime, timezone
 import io
 from functools import lru_cache
+import math
 from typing import Any
+import uuid
 
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse
@@ -12,10 +15,24 @@ from pydantic import BaseModel
 
 from shadowproof.api.state import get_operator_signer, store
 from shadowproof.checks.shadow_caliper import evaluate_shadow_caliper
+from shadowproof.core.models import SlipFields
 from shadowproof.core.pipeline import analyze_case
+from shadowproof.crypto.signing import Ed25519Signer
 from shadowproof.observers.factory import ObserverChainFactory
+from shadowproof.observers.schemas import SceneAnalysis
+
+
+def _contains_non_finite(val: Any) -> bool:
+    if isinstance(val, float):
+        return not math.isfinite(val)
+    if isinstance(val, dict):
+        return any(_contains_non_finite(v) for v in val.values())
+    if isinstance(val, list):
+        return any(_contains_non_finite(v) for v in val)
+    return False
 
 router = APIRouter()
+Image.MAX_IMAGE_PIXELS = 50_000_000
 
 
 @lru_cache(maxsize=64)
@@ -77,9 +94,47 @@ class OverrideRequest(BaseModel):
     rationale: str
 
 
+@router.get("/cases/{case_id}/overrides")
+async def list_auditor_overrides(case_id: str):
+    """Return signed auditor override history for a case with live signature verification status."""
+    case = store.get_case(case_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    _, pub_pem = get_operator_signer()
+    records = store.get_overrides(case_id)
+    out: list[dict[str, Any]] = []
+    for rec in records:
+        sig_b64 = rec.get("signature_b64")
+        if sig_b64:
+            unsigned_payload = {
+                "id": rec.get("id"),
+                "case_id": rec.get("case_id"),
+                "evidence_id": rec.get("evidence_id"),
+                "check_id": rec.get("check_id"),
+                "auditor_name": rec.get("auditor_name"),
+                "auditor_id": rec.get("auditor_id"),
+                "observed": rec.get("observed"),
+                "rationale": rec.get("rationale"),
+                "created_at": rec.get("created_at"),
+            }
+            valid = Ed25519Signer.verify_payload_signature(unsigned_payload, str(sig_b64), pub_pem)
+            if not valid:
+                # Backward-compatible check for records created before id/created_at were included.
+                legacy_payload = {
+                    k: unsigned_payload[k]
+                    for k in ("case_id", "evidence_id", "check_id", "auditor_name", "auditor_id", "observed", "rationale")
+                }
+                valid = Ed25519Signer.verify_payload_signature(legacy_payload, str(sig_b64), pub_pem)
+            rec["signature_valid"] = valid
+        else:
+            rec["signature_valid"] = None
+        out.append(rec)
+    return out
+
+
 @router.post("/cases/{case_id}/evidence/{evidence_id}/override")
 async def submit_auditor_override(case_id: str, evidence_id: str, req: OverrideRequest):
-    """Persist an auditor observation override and re-evaluate + re-hash the case report."""
+    """Validate, cryptographically sign, persist an auditor override, and re-evaluate the case."""
     case = store.get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
@@ -87,20 +142,45 @@ async def submit_auditor_override(case_id: str, evidence_id: str, req: OverrideR
     if not any(e.id == evidence_id for e in ev_list):
         raise HTTPException(status_code=404, detail="Evidence item not found")
 
-    store.save_override(
-        {
-            "case_id": case_id,
-            "evidence_id": evidence_id,
-            "check_id": req.check_id,
-            "auditor_name": req.auditor_name,
-            "auditor_id": req.auditor_id,
-            "observed": req.observed,
-            "rationale": req.rationale,
-        }
-    )
+    if req.check_id not in ("sun_scene", "slip_math"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported override check_id '{req.check_id}'. Must be 'sun_scene' or 'slip_math'.",
+        )
+    if not req.auditor_name.strip() or not req.rationale.strip():
+        raise HTTPException(status_code=400, detail="auditor_name and rationale must not be empty")
+    if _contains_non_finite(req.observed):
+        raise HTTPException(status_code=400, detail="observed payload must not contain NaN or Infinity values")
+
+    try:
+        if req.check_id == "sun_scene":
+            validated_obs = SceneAnalysis.model_validate(req.observed).model_dump()
+        else:
+            validated_obs = SlipFields.model_validate(req.observed).model_dump()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid observed payload for {req.check_id}: {exc}")
+
+    if _contains_non_finite(validated_obs):
+        raise HTTPException(status_code=400, detail="observed payload must not contain NaN or Infinity values")
+
+    signer, _ = get_operator_signer()
+    record_payload = {
+        "id": f"ovr_{uuid.uuid4().hex[:8]}",
+        "case_id": case_id,
+        "evidence_id": evidence_id,
+        "check_id": req.check_id,
+        "auditor_name": req.auditor_name.strip(),
+        "auditor_id": req.auditor_id.strip() if req.auditor_id else None,
+        "observed": validated_obs,
+        "rationale": req.rationale.strip(),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    sig_b64, key_fp = signer.sign_payload(record_payload)
+    record_payload["signature_b64"] = sig_b64
+    record_payload["key_fingerprint"] = key_fp
+    store.save_override(record_payload)
 
     observer = ObserverChainFactory.from_env(store=store)
-    signer, _ = get_operator_signer()
     async with store.get_lock(case_id):
         updated_report = await analyze_case(case_id, store, observer, signer=signer)
     return updated_report.model_dump(mode="json")
@@ -118,6 +198,11 @@ class CaliperRequest(BaseModel):
 @router.post("/tools/shadow-caliper")
 async def run_shadow_caliper(req: CaliperRequest):
     """Evaluate perspective-honest 3-point shadow caliper geometry."""
+    for pt in req.sun_curve:
+        if not isinstance(pt, list) or len(pt) < 2:
+            raise HTTPException(status_code=400, detail="Each sun_curve point must contain at least [minute, elevation_deg]")
+    if not (1.0 <= req.uncertainty_deg <= 45.0):
+        raise HTTPException(status_code=400, detail="uncertainty_deg must be between 1.0 and 45.0")
     return evaluate_shadow_caliper(
         base_xy=req.base_xy,
         top_xy=req.top_xy,

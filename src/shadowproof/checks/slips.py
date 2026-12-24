@@ -50,14 +50,41 @@ def check_slip_math(
     gross = slip.gross_kg
     tare = slip.tare_kg
     net = slip.net_kg
+
+    if gross < 0 or tare < 0 or net < 0:
+        return [
+            CheckResult(
+                id="slip_math",
+                question="numbers",
+                scope="item",
+                evidence_ids=[evidence.id],
+                status="info",
+                title=f"Invalid negative weight on slip {evidence.id}",
+                summary=f"Weighbridge slip {evidence.id} contains negative mass readings (Gross {gross:,.0f}, Tare {tare:,.0f}, Net {net:,.0f} kg).",
+                derivation=[
+                    step_input(f"Slip {evidence.id}: Gross {gross:,.0f} kg, Tare {tare:,.0f} kg, Net {net:,.0f} kg."),
+                    step_result("Negative mass readings cannot be evaluated as valid weighbridge totals."),
+                ],
+                data={
+                    "gross_kg": gross,
+                    "tare_kg": tare,
+                    "net_kg": net,
+                    "date": slip.date,
+                    "time": slip.time,
+                },
+                source=source,
+                threshold_note=screening_note,
+            )
+        ]
+
     expected_net = gross - tare
     diff = expected_net - net
     abs_diff = abs(diff)
 
     derivation: list[Step] = [
         step_input(f"Slip {evidence.id} stated values: Gross {gross:,.0f} kg, Tare {tare:,.0f} kg, Net {net:,.0f} kg."),
-        step_calc(f"Gross {gross:,.0f} - Tare {tare:,.0f} = {expected_net:,.0f} kg; slip states {net:,.0f} kg; difference {abs_diff:,.0f} kg."),
-        step_rule(f"Tolerance threshold is {t.tolerance_kg:,.0f} kg ({screening_note or 'Screening threshold'})."),
+        step_calc(f"Gross {gross:,.0f} - Tare {tare:,.0f} = {expected_net:,.0f} kg; slip states {net:,.0f} kg; difference {diff:+,.0f} kg."),
+        step_rule(f"Tolerance threshold is {t.tolerance_kg:,.0f} kg ({(screening_note or 'Screening threshold').rstrip('.')})."),
     ]
 
     data = {
@@ -65,7 +92,9 @@ def check_slip_math(
         "tare_kg": tare,
         "net_kg": net,
         "expected_net_kg": expected_net,
+        "diff_kg": diff,
         "difference_kg": abs_diff,
+        "confidence": slip.confidence,
         "date": slip.date,
         "time": slip.time,
         "vehicle_no": slip.vehicle_no,
@@ -73,10 +102,11 @@ def check_slip_math(
     }
 
     status: Status
+    low_conf_sensor = source in ("ocr_local", "ai_live", "ai_cached") and slip.confidence < 0.75
     if abs_diff > t.tolerance_kg:
-        if source in ("ocr_local",) and slip.confidence < 0.75:
+        if low_conf_sensor:
             status = "warn"
-            title = f"Low-confidence OCR arithmetic discrepancy on slip {evidence.id}"
+            title = f"Low-confidence sensor arithmetic discrepancy on slip {evidence.id}"
         else:
             status = "fail"
             title = f"Arithmetic contradiction on slip {evidence.id}"

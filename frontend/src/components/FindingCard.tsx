@@ -13,6 +13,9 @@ interface FindingCardProps {
   plantLat: number;
   plantLon: number;
   offlineMode?: boolean;
+  plantPassM?: number;
+  plantWarnM?: number;
+  plantPolygonGeojson?: Record<string, any> | null;
 }
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -26,12 +29,24 @@ const SOURCE_LABELS: Record<string, string> = {
   human_override: 'Human Auditor Override',
 };
 
+function tagColor(kind: string, tag?: string | null): string {
+  const t = (tag || '').toLowerCase();
+  if (kind === 'ai' || t.includes('ai')) return 'var(--source-ai)';
+  if (t.includes('heuristic')) return 'var(--source-heuristic)';
+  if (t.includes('sidecar') || t.includes('human')) return 'var(--source-sidecar)';
+  if (kind === 'calc' || t.includes('computed')) return 'var(--source-computed)';
+  return 'var(--source-input)';
+}
+
 export const FindingCard: React.FC<FindingCardProps> = ({
   result,
   caseId,
   plantLat,
   plantLon,
   offlineMode = true,
+  plantPassM = 150,
+  plantWarnM = 500,
+  plantPolygonGeojson = null,
 }) => {
   const { openInspector } = useAppStore();
   const [expanded, setExpanded] = useState(
@@ -125,6 +140,9 @@ export const FindingCard: React.FC<FindingCardProps> = ({
             points={result.data.points}
             legs={result.data.legs || []}
             offlineMode={offlineMode}
+            plantPassM={plantPassM}
+            plantWarnM={plantWarnM}
+            plantPolygonGeojson={plantPolygonGeojson}
           />
         )}
 
@@ -146,13 +164,13 @@ export const FindingCard: React.FC<FindingCardProps> = ({
               {result.derivation.map((step, i) => (
                 <li key={i} className="flex items-start gap-2">
                   <span
-                    className="mt-0.5 shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] uppercase"
+                    className="mt-0.5 shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold"
                     style={{
                       backgroundColor: 'var(--bg-card-subtle)',
-                      color: 'var(--text-muted)',
+                      color: tagColor(step.kind, step.tag),
                     }}
                   >
-                    {step.kind}
+                    {step.tag || `[${step.kind}]`}
                   </span>
                   <span className="leading-snug" style={{ color: 'var(--text-primary)' }}>
                     {step.text}

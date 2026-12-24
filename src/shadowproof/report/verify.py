@@ -1,9 +1,10 @@
-"""Cryptographic report hashing and verification (RFC 8785 JCS + legacy v1.1 fallback)."""
+"""Cryptographic report hashing and verification (RFC 8785 JCS + Ed25519 + legacy v1.1 fallback)."""
 
 import html
 from typing import Any
 
 from shadowproof.crypto.canonical import compute_canonical_hash
+from shadowproof.crypto.signing import Ed25519Signer
 
 
 def compute_report_hash(report_dict: dict[str, Any]) -> str:
@@ -18,11 +19,26 @@ def verify_report_integrity(stored_report: dict[str, Any], expected_hash: str) -
     return is_match, "MATCH" if is_match else "MISMATCH"
 
 
+def verify_report_signature(
+    stored_report: dict[str, Any],
+    pubkey_pem: bytes | None,
+) -> bool | None:
+    """Verify Ed25519 signature envelope against operator public key PEM when present."""
+    sig_info = stored_report.get("signature")
+    if not isinstance(sig_info, dict) or not sig_info.get("value_b64"):
+        return None
+    if not pubkey_pem:
+        return False
+    report_hash = str(stored_report.get("report_hash", ""))
+    return Ed25519Signer.verify_hash_signature(report_hash, str(sig_info["value_b64"]), pubkey_pem)
+
+
 def render_verify_html(
     report_hash: str,
     stored_report: dict[str, Any] | None,
     integrity_status: str,
     redact_gps: bool = False,
+    signature_valid: bool | None = None,
 ) -> str:
     """Render public browser verification page with strict HTML escaping."""
     if stored_report is None:
@@ -41,11 +57,18 @@ def render_verify_html(
         status_color = "#2f855a"
         status_label = "MATCH"
         sig_info = stored_report.get("signature")
-        sig_note = (
-            f"Ed25519 signature present (key {html.escape(str(sig_info.get('key_fingerprint', ''))[:24])})."
-            if isinstance(sig_info, dict) and sig_info.get("value_b64")
-            else "No Ed25519 signature envelope attached."
-        )
+        if isinstance(sig_info, dict) and sig_info.get("value_b64"):
+            fp = html.escape(str(sig_info.get("key_fingerprint", ""))[:24])
+            if signature_valid is True:
+                sig_note = f"Ed25519 signature VERIFIED (key {fp})."
+            elif signature_valid is False:
+                sig_note = f"Ed25519 signature INVALID for current operator key (key {fp})."
+                status_color = "#c53030"
+                status_label = "SIGNATURE_INVALID"
+            else:
+                sig_note = f"Ed25519 signature present, not verified offline (key {fp})."
+        else:
+            sig_note = "No Ed25519 signature envelope attached."
         status_desc = (
             "Integrity: MATCH (recomputed from the stored report).<br/>"
             "This confirms the stored report has not been altered since it was generated. "

@@ -4,6 +4,7 @@ import asyncio
 import base64
 import os
 from pathlib import Path
+from urllib.parse import urlparse
 import httpx
 
 from shadowproof.core.models import Evidence, SlipFields
@@ -12,6 +13,19 @@ from shadowproof.observers.fallback import analyze_scene_heuristic
 from shadowproof.observers.prompts import PROMPT_VERSION, SCENE_PROMPT, SLIP_PROMPT
 from shadowproof.observers.protocol import preprocess_image_bytes
 from shadowproof.observers.schemas import SceneAnalysis, SceneRead, SlipRead
+
+
+def is_allowed_offline_endpoint(base_url: str) -> bool:
+    """Allow strict loopback hosts plus explicitly configured air-gapped hosts (e.g. Docker 'ollama')."""
+    parsed = urlparse(base_url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    host = parsed.hostname.lower()
+    if host in ("127.0.0.1", "localhost", "::1"):
+        return True
+    raw_allow = os.environ.get("SHADOWPROOF_ALLOWED_AI_HOSTS", "")
+    allowed = {h.strip().lower() for h in raw_allow.split(",") if h.strip()}
+    return host in allowed
 
 
 class OllamaObserver:
@@ -38,9 +52,7 @@ class OllamaObserver:
         if cached_data is not None:
             return SceneRead(analysis=SceneAnalysis.model_validate(cached_data), source="ai_cached", model=cached_model)
 
-        if self.offline_mode and not (
-            self.base_url.startswith("http://127.0.0.1") or self.base_url.startswith("http://localhost")
-        ):
+        if self.offline_mode and not is_allowed_offline_endpoint(self.base_url):
             analysis = await asyncio.to_thread(analyze_scene_heuristic, path)
             return SceneRead(analysis=analysis, source="heuristic", model=None)
 
@@ -78,9 +90,7 @@ class OllamaObserver:
         if cached_data is not None:
             return SlipRead(fields=SlipFields.model_validate(cached_data), source="ai_cached", model=cached_model)
 
-        if self.offline_mode and not (
-            self.base_url.startswith("http://127.0.0.1") or self.base_url.startswith("http://localhost")
-        ):
+        if self.offline_mode and not is_allowed_offline_endpoint(self.base_url):
             return SlipRead(fields=SlipFields(legible=False, confidence=0.0), source="offline_unavailable")
 
         try:
